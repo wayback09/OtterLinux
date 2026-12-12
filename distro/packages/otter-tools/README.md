@@ -14,10 +14,11 @@ Implemented:
 - `src/otter` — system summary, `doctor`, `logs`, `about`
 - `src/den` — unified `apt` + Flatpak software management
 - `src/riffle` — light/dusk/accent theme switcher
+- `src/current` — snapshot-backed system updates and rollback
 - `tests/` — `unittest` suite (standard library only)
 
 Planned:
-- `current`, `paw`
+- `paw`
 - Section-1 man pages, bash completions, and `debian/` packaging metadata
 
 ## Running from the repository

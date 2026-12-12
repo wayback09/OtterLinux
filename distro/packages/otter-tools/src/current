@@ -1,0 +1,553 @@
+#!/usr/bin/env python3
+"""current — safe, snapshot-first system updates for Otter Linux."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+import os
+import re
+import shutil
+import sys
+
+_HERE = Path(__file__).resolve().parent
+for _candidate in (str(_HERE), "/usr/lib/otter"):
+    if _candidate not in sys.path and (Path(_candidate) / "otterlib.py").is_file():
+        sys.path.insert(0, _candidate)
+        break
+
+import otterlib  # noqa: E402
+
+SYSTEM_CONF = Path("/etc/otter/current.conf")
+REBOOT_REQUIRED_PATH = Path("/var/run/reboot-required")
+MIN_FREE_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
+VALID_CHANNELS = ("stable", "preview")
+
+HELP_TEXT = """\
+current — safe updates with a snapshot first
+
+Usage:
+  current [--yes] [--no-snapshot]
+  current --check
+  current --snapshots
+  current --rollback [ID]
+  current --snapshot-only [--comment TEXT]
+  current --channel [stable|preview]
+  current --version
+  current --help
+"""
+
+
+@dataclass
+class SnapshotEntry:
+    snap_id: str
+    date: str
+    name: str
+    size: str = "-"
+
+
+@dataclass
+class UpgradableGroups:
+    security: list[str]
+    kernel: list[str]
+    features: list[str]
+
+    @property
+    def total(self) -> int:
+        return len(self.security) + len(self.kernel) + len(self.features)
+
+
+def user_conf_path() -> Path:
+    xdg = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return xdg / "otter" / "current.conf"
+
+
+def load_policy() -> dict[str, str]:
+    defaults = {
+        "SNAPSHOT": "yes",
+        "SNAPSHOT_KEEP": "5",
+        "FLATPAK": "ask",
+        "REBOOT_PROMPT": "quiet",
+        "CHANNEL": "stable",
+    }
+    cfg = otterlib.read_config(SYSTEM_CONF, defaults=defaults)
+    return otterlib.read_config(user_conf_path(), defaults=cfg)
+
+
+def _root_fstype() -> str:
+    if otterlib.have("findmnt"):
+        proc = otterlib.run(["findmnt", "-no", "FSTYPE", "/"], check=False, capture=True)
+        if proc.returncode == 0 and proc.stdout and proc.stdout.strip():
+            return proc.stdout.strip()
+    try:
+        for line in Path("/proc/mounts").read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[1] == "/":
+                return parts[2]
+    except OSError:
+        pass
+    return "unknown"
+
+
+def _is_live_session() -> bool:
+    if Path("/run/live/medium").exists():
+        return True
+    return _root_fstype() in ("overlay", "tmpfs", "squashfs")
+
+
+def _snapshot_ready() -> tuple[bool, str]:
+    fstype = _root_fstype()
+    if fstype != "btrfs":
+        return False, f"root filesystem is '{fstype}', not btrfs"
+    if not otterlib.have("timeshift"):
+        return False, "timeshift is not installed"
+    return True, "btrfs + timeshift ready"
+
+
+def _check_apt_lock() -> None:
+    holder = otterlib.apt_lock_holder()
+    if holder:
+        otterlib.fail(
+            f"apt lock is held by {holder}; wait for it to finish and try again.",
+            otterlib.EXIT_ERROR,
+        )
+
+
+def _check_dpkg_clean() -> None:
+    if not otterlib.have("dpkg"):
+        return
+    proc = otterlib.run(["dpkg", "--audit"], check=False, capture=True, env={"LC_ALL": "C"})
+    out = (proc.stdout or "").strip()
+    if proc.returncode != 0 or out:
+        otterlib.fail(
+            "dpkg has an interrupted update; run 'sudo dpkg --configure -a' first.",
+            otterlib.EXIT_ERROR,
+        )
+
+
+def _check_disk_space(min_bytes: int = MIN_FREE_BYTES) -> None:
+    usage = shutil.disk_usage("/")
+    if usage.free < min_bytes:
+        otterlib.fail(
+            f"not enough free space on /: {otterlib.human_size(usage.free)} free, "
+            f"need at least {otterlib.human_size(min_bytes)}",
+            otterlib.EXIT_ERROR,
+        )
+
+
+def parse_upgradable_output(text: str) -> UpgradableGroups:
+    """Group ``apt list --upgradable`` output into security, kernel, and features."""
+    security: list[str] = []
+    kernel: list[str] = []
+    features: list[str] = []
+
+    for line in text.splitlines():
+        if "[upgradable from:" not in line or "/" not in line:
+            continue
+        pkg_suite = line.split(None, 1)[0]
+        pkg, suites = pkg_suite.split("/", 1)
+        suites_l = suites.lower()
+        if "-security" in suites_l or "security" in suites_l.split(","):
+            security.append(pkg)
+        elif pkg.startswith(("linux-image-", "linux-headers-")):
+            kernel.append(pkg)
+        else:
+            features.append(pkg)
+
+    return UpgradableGroups(security=security, kernel=kernel, features=features)
+
+
+def parse_timeshift_list(text: str) -> list[SnapshotEntry]:
+    """Parse ``timeshift --list`` table rows."""
+    entries: list[SnapshotEntry] = []
+    for line in text.splitlines():
+        m = re.match(r"^\s*(\d+)\s+>\s+(\S+)\s+(\S+)\s+(.*)$", line)
+        if not m:
+            continue
+        snap_id, name, tags, rest = m.groups()
+        # Timeshift columns vary slightly by version; keep date-like fields or comment cleanly.
+        date_str = name if re.match(r"\d{4}-\d{2}-\d{2}", name) else "-"
+        comment = rest.strip() or tags
+        entries.append(SnapshotEntry(snap_id=snap_id, date=date_str, name=name, size=comment))
+    return entries
+
+
+def _flatpak_updates() -> list[str]:
+    if not otterlib.have("flatpak"):
+        return []
+    rem = otterlib.run(["flatpak", "remotes", "--columns=name"], check=False, capture=True)
+    if rem.returncode != 0 or not (rem.stdout or "").strip():
+        return []
+    proc = otterlib.run(
+        ["flatpak", "remote-ls", "--updates", "--columns=application"],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+        timeout=8.0,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return []
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _refresh_apt() -> None:
+    proc = otterlib.sudo(["apt-get", "update"], check=False, capture=True)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        if any(w in detail.lower() for w in ("resolve", "temporary failure", "network is unreachable", "failed to fetch")):
+            otterlib.fail(f"network unavailable while refreshing apt lists: {detail.splitlines()[-1]}", otterlib.EXIT_PREREQ)
+        otterlib.fail(f"apt-get update failed: {detail or f'exit {proc.returncode}'}", otterlib.EXIT_ERROR)
+
+
+def _list_upgradable() -> UpgradableGroups:
+    proc = otterlib.run(
+        ["apt", "list", "--upgradable"],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    if proc.returncode != 0 or proc.stdout is None:
+        return UpgradableGroups([], [], [])
+    return parse_upgradable_output(proc.stdout)
+
+
+def _print_grouped_updates(groups: UpgradableGroups, fp_updates: list[str]) -> None:
+    def show(label: str, items: list[str]) -> None:
+        if not items:
+            return
+        preview = ", ".join(items[:10])
+        if len(items) > 10:
+            preview = f"{preview} (+{len(items) - 10} more)"
+        print(f"  {label:<10} ({len(items)}) {preview}")
+
+    show("security", groups.security)
+    show("kernel", groups.kernel)
+    show("features", groups.features)
+    if fp_updates:
+        show("flatpak", fp_updates)
+
+
+def _create_snapshot(comment: str) -> str:
+    ok, reason = _snapshot_ready()
+    if not ok:
+        otterlib.fail(
+            f"cannot create snapshot ({reason}). Free space or use --no-snapshot if intentional.",
+            otterlib.EXIT_PREREQ,
+        )
+    print(f"  creating snapshot '{comment}'...")
+    proc = otterlib.sudo(
+        ["timeshift", "--create", "--comments", comment, "--tags", "D"],
+        check=False,
+        capture=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        otterlib.fail(
+            f"snapshot failed ({detail or f'exit {proc.returncode}'}); aborting update. "
+            "Free space or pass --no-snapshot.",
+            otterlib.EXIT_ERROR,
+        )
+    otterlib.log_journal("current", f"created snapshot {comment}")
+    return comment
+
+
+def cmd_check() -> int:
+    if not otterlib.have("apt-get"):
+        otterlib.fail("apt-get is required", otterlib.EXIT_PREREQ)
+    _check_apt_lock()
+    _check_dpkg_clean()
+    print("  checking for updates...")
+    _refresh_apt()
+    groups = _list_upgradable()
+    fp_updates = _flatpak_updates()
+    if groups.total == 0 and not fp_updates:
+        print("  everything is up to date.")
+        return otterlib.EXIT_OK
+    _print_grouped_updates(groups, fp_updates)
+    print("\n  run 'current' to take a snapshot and install updates.")
+    return otterlib.EXIT_OK
+
+
+def cmd_snapshots() -> int:
+    if not otterlib.have("timeshift"):
+        otterlib.fail("timeshift is not installed on this system", otterlib.EXIT_PREREQ)
+    proc = otterlib.sudo(["timeshift", "--list"], check=False, capture=True)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        otterlib.fail(detail or "timeshift --list failed", otterlib.EXIT_ERROR)
+
+    entries = parse_timeshift_list(proc.stdout or "")
+    if not entries:
+        print("  no snapshots found.")
+        return otterlib.EXIT_OK
+
+    print(f"{'ID':<4} {'DATE':<20} {'NAME':<32} {'NOTE'}")
+    for e in entries:
+        print(f"{e.snap_id:<4} {e.date:<20} {e.name:<32} {e.size}")
+    return otterlib.EXIT_OK
+
+
+def cmd_rollback(target_id: str | None) -> int:
+    if _is_live_session():
+        otterlib.fail(
+            "refusing --rollback from a live session; open the Timeshift GUI and select the installed Btrfs root instead.",
+            otterlib.EXIT_PREREQ,
+        )
+    ok, reason = _snapshot_ready()
+    if not ok:
+        otterlib.fail(f"rollback unavailable ({reason})", otterlib.EXIT_PREREQ)
+
+    proc = otterlib.sudo(["timeshift", "--list"], check=False, capture=True)
+    if proc.returncode != 0:
+        otterlib.fail("could not list Timeshift snapshots", otterlib.EXIT_ERROR)
+    entries = parse_timeshift_list(proc.stdout or "")
+    if not entries:
+        otterlib.fail("no snapshots available to restore", otterlib.EXIT_ERROR)
+
+    print(f"{'ID':<4} {'DATE':<20} {'NAME':<32} {'NOTE'}")
+    for e in entries:
+        print(f"{e.snap_id:<4} {e.date:<20} {e.name:<32} {e.size}")
+
+    chosen_id = target_id
+    if chosen_id is None:
+        try:
+            sys.stdout.write("\nSnapshot ID to restore: ")
+            sys.stdout.flush()
+            chosen_id = sys.stdin.readline().strip()
+        except (EOFError, KeyboardInterrupt):
+            return otterlib.EXIT_CANCELLED
+    match = next((e for e in entries if e.snap_id == chosen_id or e.name == chosen_id), None)
+    if match is None:
+        otterlib.fail(f"unknown snapshot '{chosen_id}'", otterlib.EXIT_USAGE)
+
+    print(
+        f"\n  This will restore system subvolume '@' to snapshot '{match.name}' "
+        "(/home is NOT changed)."
+    )
+    try:
+        sys.stdout.write("  Type RESTORE to continue: ")
+        sys.stdout.flush()
+        typed = sys.stdin.readline().strip()
+    except (EOFError, KeyboardInterrupt):
+        return otterlib.EXIT_CANCELLED
+
+    if typed != "RESTORE":
+        print("  cancelled.")
+        return otterlib.EXIT_CANCELLED
+
+    otterlib.sudo(["timeshift", "--restore", "--snapshot", match.name, "--yes"], check=True)
+    otterlib.log_journal("current", f"restored snapshot {match.name}")
+    print("\n  restore complete. Reboot now to boot into the restored system.")
+    return otterlib.EXIT_REBOOT
+
+
+def cmd_snapshot_only(comment: str | None) -> int:
+    snap_name = comment or f"manual-{datetime.now():%Y-%m-%d-%H%M}"
+    _create_snapshot(snap_name)
+    print(f"  snapshot ready: {snap_name}")
+    return otterlib.EXIT_OK
+
+
+def cmd_channel(channel: str | None) -> int:
+    policy = load_policy()
+    if channel is None:
+        print(f"  channel  {policy.get('CHANNEL', 'stable')}")
+        return otterlib.EXIT_OK
+    if channel not in VALID_CHANNELS:
+        otterlib.fail(f"channel must be one of: {', '.join(VALID_CHANNELS)}", otterlib.EXIT_USAGE)
+    policy["CHANNEL"] = channel
+    otterlib.write_config(
+        user_conf_path(),
+        policy,
+        header="current — user update preferences",
+    )
+    otterlib.log_journal("current", f"switched update channel to {channel}")
+    print(f"  channel set to {channel} in {user_conf_path()}")
+    return otterlib.EXIT_OK
+
+
+def cmd_upgrade(yes: bool, no_snapshot: bool) -> int:
+    if not otterlib.have("apt-get"):
+        otterlib.fail("apt-get is required", otterlib.EXIT_PREREQ)
+
+    policy = load_policy()
+    use_snapshot = (not no_snapshot) and policy.get("SNAPSHOT", "yes").lower() in ("yes", "true", "1")
+
+    if not use_snapshot:
+        otterlib.warn("updating without a snapshot (--no-snapshot)")
+        if no_snapshot and not yes and not sys.stdin.isatty():
+            otterlib.fail("--no-snapshot in non-interactive mode requires --yes", otterlib.EXIT_USAGE)
+        otterlib.log_journal("current", "running update without snapshot", priority="warning")
+    else:
+        ok, reason = _snapshot_ready()
+        if not ok:
+            otterlib.fail(
+                f"snapshot prerequisite missing ({reason}); pass --no-snapshot to override.",
+                otterlib.EXIT_PREREQ,
+            )
+
+    _check_apt_lock()
+    _check_dpkg_clean()
+    _check_disk_space()
+
+    print("  refreshing package lists...")
+    _refresh_apt()
+    groups = _list_upgradable()
+    fp_updates = _flatpak_updates()
+
+    if groups.total == 0 and not fp_updates:
+        print("  everything is up to date.")
+        return otterlib.EXIT_OK
+
+    snap_name = f"before-update-{datetime.now():%Y-%m-%d-%H%M}"
+    print("\nPending updates:")
+    _print_grouped_updates(groups, fp_updates)
+    if use_snapshot:
+        print(f"  snapshot   {snap_name}")
+
+    if not otterlib.confirm("\n  proceed with update?", default=True, yes=yes):
+        return otterlib.EXIT_CANCELLED
+
+    if use_snapshot:
+        _create_snapshot(snap_name)
+
+    if groups.total > 0:
+        apt_proc = otterlib.sudo(
+            [
+                "apt-get",
+                "-y",
+                "-o",
+                "Dpkg::Options::=--force-confdef",
+                "-o",
+                "Dpkg::Options::=--force-confold",
+                "full-upgrade",
+            ],
+            check=False,
+        )
+        if apt_proc.returncode != 0:
+            otterlib.log_journal("current", "apt-get full-upgrade failed", priority="err")
+            otterlib.fail(
+                "apt upgrade failed; inspect output above and try 'sudo dpkg --configure -a'"
+                + (f" (or 'current --rollback' to restore '{snap_name}')" if use_snapshot else ""),
+                otterlib.EXIT_ERROR,
+            )
+        otterlib.log_journal("current", f"completed apt full-upgrade ({groups.total} packages)")
+
+    if fp_updates:
+        fp_policy = policy.get("FLATPAK", "ask").lower()
+        do_fp = fp_policy == "yes" or (
+            fp_policy == "ask" and otterlib.confirm("  update Flatpak apps?", default=True, yes=yes)
+        )
+        if do_fp:
+            fp_proc = otterlib.sudo(["flatpak", "update", "-y"], check=False)
+            if fp_proc.returncode != 0:
+                otterlib.warn("Flatpak update failed; system apt updates succeeded.")
+            else:
+                otterlib.log_journal("current", "updated flatpak apps")
+
+    reboot_needed = REBOOT_REQUIRED_PATH.exists()
+    print("\n  update complete.")
+    if use_snapshot:
+        print(f"  snapshot: {snap_name}")
+        print("  rollback: current --rollback")
+
+    if reboot_needed:
+        if policy.get("REBOOT_PROMPT", "quiet").lower() != "off":
+            print("  reboot recommended when convenient.")
+        return otterlib.EXIT_REBOOT
+    return otterlib.EXIT_OK
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    mode = "upgrade"
+    yes = False
+    no_snapshot = False
+    comment: str | None = None
+    rollback_id: str | None = None
+    channel_arg: str | None = None
+
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("-h", "--help", "help"):
+            print(HELP_TEXT, end="")
+            return otterlib.EXIT_OK
+        if arg == "--version":
+            print(f"{otterlib.PACKAGE_NAME} {otterlib.VERSION}")
+            return otterlib.EXIT_OK
+        if arg in ("-y", "--yes"):
+            yes = True
+            i += 1
+        elif arg == "--no-snapshot":
+            no_snapshot = True
+            i += 1
+        elif arg == "--check":
+            if mode != "upgrade":
+                otterlib.fail(f"cannot combine --check with --{mode}", otterlib.EXIT_USAGE)
+            mode = "check"
+            i += 1
+        elif arg == "--snapshots":
+            if mode != "upgrade":
+                otterlib.fail(f"cannot combine --snapshots with --{mode}", otterlib.EXIT_USAGE)
+            mode = "snapshots"
+            i += 1
+        elif arg == "--rollback":
+            if mode != "upgrade":
+                otterlib.fail(f"cannot combine --rollback with --{mode}", otterlib.EXIT_USAGE)
+            mode = "rollback"
+            if i + 1 < len(args) and not args[i + 1].startswith("-"):
+                rollback_id = args[i + 1]
+                i += 2
+            else:
+                i += 1
+        elif arg == "--snapshot-only":
+            if mode != "upgrade":
+                otterlib.fail(f"cannot combine --snapshot-only with --{mode}", otterlib.EXIT_USAGE)
+            mode = "snapshot-only"
+            i += 1
+        elif arg == "--comment":
+            if i + 1 >= len(args):
+                otterlib.fail("--comment requires text", otterlib.EXIT_USAGE)
+            comment = args[i + 1]
+            i += 2
+        elif arg.startswith("--comment="):
+            comment = arg.split("=", 1)[1]
+            i += 1
+        elif arg == "--channel":
+            if mode != "upgrade":
+                otterlib.fail(f"cannot combine --channel with --{mode}", otterlib.EXIT_USAGE)
+            mode = "channel"
+            if i + 1 < len(args) and not args[i + 1].startswith("-"):
+                channel_arg = args[i + 1]
+                i += 2
+            else:
+                i += 1
+        else:
+            otterlib.fail(f"unknown option: {arg}", otterlib.EXIT_USAGE)
+
+    if mode == "upgrade":
+        if comment is not None:
+            otterlib.fail("--comment is only valid with --snapshot-only", otterlib.EXIT_USAGE)
+        return cmd_upgrade(yes=yes, no_snapshot=no_snapshot)
+    if no_snapshot:
+        otterlib.fail(f"--no-snapshot cannot be combined with --{mode}", otterlib.EXIT_USAGE)
+    if mode == "check":
+        return cmd_check()
+    if mode == "snapshots":
+        return cmd_snapshots()
+    if mode == "rollback":
+        return cmd_rollback(rollback_id)
+    if mode == "snapshot-only":
+        return cmd_snapshot_only(comment)
+    if mode == "channel":
+        return cmd_channel(channel_arg)
+    return otterlib.EXIT_USAGE
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except otterlib.OtterError as exc:
+        otterlib.fail(exc.message, exc.code)
