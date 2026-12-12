@@ -1,0 +1,103 @@
+# Otter Linux 1.0 "Riverbend" — live image package list
+# Debian 13 (trixie) package names.
+# Keep this list intentional. Every package has to earn its place.
+
+# --- base system ---------------------------------------------------------
+linux-image-amd64
+live-boot
+live-config
+systemd-sysv
+sudo
+locales
+console-setup
+keyboard-configuration
+tzdata
+ca-certificates
+curl
+wget
+gnupg
+less
+nano
+htop
+
+# --- firmware (live images should boot real hardware) --------------------
+firmware-linux-free
+firmware-linux-nonfree
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+
+# --- network -------------------------------------------------------------
+network-manager
+network-manager-gnome
+
+# --- desktop -------------------------------------------------------------
+xfce4
+xfce4-terminal
+xfce4-whiskermenu-plugin
+xfce4-screenshooter
+lightdm
+lightdm-gtk-greeter
+lightdm-gtk-greeter-settings
+
+# --- default apps --------------------------------------------------------
+firefox-esr
+thunderbird
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+celluloid
+rhythmbox
+gimp
+evince
+mousepad
+file-roller
+gnome-disk-utility
+
+# --- audio ---------------------------------------------------------------
+pipewire
+pipewire-pulse
+wireplumber
+pavucontrol
+
+# --- bluetooth / printing ------------------------------------------------
+bluez
+blueman
+cups
+cups-pdf
+avahi-daemon
+system-config-printer
+
+# --- power / filesystem --------------------------------------------------
+power-profiles-daemon
+zram-tools
+btrfs-progs
+timeshift
+
+# --- flatpak / app store -------------------------------------------------
+flatpak
+gnome-software
+gnome-software-plugin-flatpak
+
+# --- security ------------------------------------------------------------
+apparmor
+apparmor-profiles
+nftables
+unattended-upgrades
+
+# --- theming and typography ---------------------------------------------
+fonts-inter
+fonts-noto-core
+papirus-icon-theme
+
+# --- The Dam (prototype scripts in includes.chroot) ----------------------
+zenity
+xfconf
+
+# --- installer (wire the Calamares config before enabling) ---------------
+# calamares
+# calamares-settings-debian
+
+# --- snapshot boot entries (not in Debian 13; vendor from upstream) ------
+# grub-btrfs

@@ -1,0 +1,281 @@
+<section class="page-hero">
+  <div class="wrap">
+    <span class="pill"><span class="dot"></span> Preview docs · 1.0</span>
+    <h1>The manual,<br><em>before the manual.</em></h1>
+    <p class="lede">
+      How Otter is meant to work, written before the release so the behaviour
+      has something to be held to. Commands may still change; the calm will not.
+    </p>
+  </div>
+</section>
+
+<div class="wrap docs-layout">
+  <aside class="docs-side" aria-label="Documentation sections">
+    <div class="docs-side-group">
+      <h4>Start</h4>
+      <a href="#start">Overview</a>
+      <a href="#install">Install</a>
+      <a href="#first-run">First run</a>
+    </div>
+    <div class="docs-side-group">
+      <h4>The Dam</h4>
+      <a href="#otter">otter</a>
+      <a href="#den">den</a>
+      <a href="#current">current</a>
+      <a href="#paw">paw</a>
+      <a href="#riffle">riffle</a>
+    </div>
+    <div class="docs-side-group">
+      <h4>Care</h4>
+      <a href="#recovery">Recovery</a>
+      <a href="#troubleshooting">Troubleshooting</a>
+    </div>
+    <div class="docs-side-group">
+      <h4>Reference</h4>
+      <a href="#keyboard">Keyboard</a>
+      <a href="#files">Files</a>
+      <a href="#build">Build an ISO</a>
+    </div>
+  </aside>
+
+  <div class="docs-content">
+    <div class="note warn">
+      <strong>Preview documentation.</strong> Otter 1.0 has not been released.
+      Everything here describes the intended 1.0 behaviour and may change before
+      the first stable ISO. There is no public download yet.
+    </div>
+
+    <h2 id="start">Overview</h2>
+    <p>
+      Otter is Debian 13 stable with a small, opinionated layer on top: an Xfce
+      desktop, a Riverbend theme, Btrfs snapshots, and five command-line tools
+      called <strong>The Dam</strong>. If you know <code>apt</code>,
+      <code>systemd</code>, and Xfce, you already know most of Otter.
+    </p>
+    <p>The five tools are deliberately small:</p>
+    <ul>
+      <li><code>paw</code> — the first-run welcome wizard.</li>
+      <li><code>den</code> — install and remove apps across apt and Flathub.</li>
+      <li><code>current</code> — safe updates with a snapshot first.</li>
+      <li><code>otter</code> — system information, health checks, and help.</li>
+      <li><code>riffle</code> — switch light, dark, and accent themes.</li>
+    </ul>
+    <p>
+      Nothing is hidden. Every tool is a readable script or a small Python
+      program, and every action maps to a standard Debian mechanism.
+    </p>
+
+    <h2 id="install">Install</h2>
+    <h3>Before you start</h3>
+    <p>
+      You need a 64-bit machine, 2 GB of RAM, 15 GB of disk, and a 4 GB USB
+      drive. Secure Boot must be off in 1.0. Back up anything you cannot lose
+      before touching a disk.
+    </p>
+
+    <h3>Write the USB</h3>
+    <p>Find the device name with <code>lsblk</code>, then write the image. The example targets <code>/dev/sdX</code>; replace it with your USB drive, not your system disk.</p>
+    <pre><code>lsblk
+sudo dd if=otter-1.0-riverbend-amd64.iso \
+  of=/dev/sdX bs=4M status=progress oflag=sync</code></pre>
+
+    <h3>Boot the installer</h3>
+    <p>
+      Choose <strong>Install Otter</strong> from the boot menu. The installer
+      asks for language, keyboard, disk, user, and a summary. The default disk
+      layout is Btrfs with snapshots enabled; ext4 and full-disk encryption are
+      one click away.
+    </p>
+    <div class="note">
+      <strong>Snapshots are not backups.</strong> They protect against a bad
+      update, not a dead drive or a spilled cup. Otter will point you at real
+      backup tools during first run.
+    </div>
+
+    <h2 id="first-run">First run</h2>
+    <p>
+      On first login, <code>paw</code> opens once. It connects Wi-Fi, offers
+      Flathub, takes an initial snapshot, and asks which theme you prefer.
+      Nothing is enabled silently.
+    </p>
+    <pre><code><span class="p">$</span> paw
+
+  ~ welcome to otter ~
+
+  [1] connect to wi-fi         done
+  [2] enable flathub           done
+  [3] take a first snapshot    done
+  [4] pick a theme             riverbend
+
+  You’re all set. Type <span class="o">otter</span> any time.</code></pre>
+    <p>To skip the wizard, run <code>paw --skip</code>. To see it again, run <code>paw</code>.</p>
+    <p>Then check the water:</p>
+    <pre><code><span class="p">$</span> current --check
+<span class="p">$</span> otter doctor</code></pre>
+
+    <h2 id="otter">otter</h2>
+    <p>The friendly front door. With no arguments it prints a short system summary.</p>
+    <pre><code><span class="p">$</span> otter
+      ___
+     /o o\    otter 1.0 “riverbend”
+    (  ^  )   xfce 4.20 · linux 6.12 · x86_64
+     \___/    up 2h 14m · 1.1G / 3.8G · 41°C
+              debian 13 · 1,842 packages · 6 flatpaks</code></pre>
+    <p><code>otter doctor</code> checks the things that usually go wrong after an update: the bootloader, snapshot service, free space, failed units, and firmware updates.</p>
+    <pre><code><span class="p">$</span> otter doctor
+  bootloader      ok
+  snapshots       ok (4)
+  disk space      ok (68% free)
+  failed units    none
+  firmware        updates available (1)
+
+  <span class="o">one suggestion: run `fwupdmgr update` when convenient.</span></code></pre>
+    <p>Other commands: <code>otter about</code>, <code>otter help</code>, and <code>otter logs</code>.</p>
+
+    <h2 id="den">den</h2>
+    <p>
+      One command for both Debian packages and Flathub. <code>den</code> prefers
+      a native Debian package, falls back to Flathub, and tells you which one it
+      chose. It never adds third-party apt repositories behind your back.
+    </p>
+    <pre><code><span class="p">$</span> den search notes
+<span class="p">$</span> den add gimp
+<span class="p">$</span> den add --flatpak org.keepassxc.KeePassXC
+<span class="p">$</span> den remove gimp
+<span class="p">$</span> den list</code></pre>
+    <p>Use <code>--apt</code> or <code>--flatpak</code> to force a source. If a package would change core system libraries, <code>den</code> stops and asks first.</p>
+
+    <h2 id="current">current</h2>
+    <p>
+      <code>current</code> is the only update command you need. Security updates
+      also install automatically in the background; <code>current</code> is for
+      the deliberate, feature-level update.
+    </p>
+    <pre><code><span class="p">$</span> current --check       <span class="o"># what is waiting?</span>
+<span class="p">$</span> current               <span class="o"># snapshot, then update</span>
+<span class="p">$</span> current --snapshots   <span class="o"># list restore points</span>
+<span class="p">$</span> current --rollback    <span class="o"># restore the last snapshot</span></code></pre>
+    <p>
+      A snapshot is named <code>before-update-YYYY-MM-DD</code>. If the update
+      needs a reboot, Otter says so once, quietly, and waits. The configuration
+      lives in <code>/etc/otter/current.conf</code>.
+    </p>
+
+    <h2 id="paw">paw</h2>
+    <p>
+      The first-run wizard. It is a polite shell around tools you already have,
+      not a daemon. Run it again at any time to reconnect Flathub, take a fresh
+      snapshot, or change the theme. <code>paw --skip</code> disables the
+      automatic first-run launch for the current user.
+    </p>
+
+    <h2 id="riffle">riffle</h2>
+    <p>
+      One theme, four surfaces. <code>riffle</code> updates GTK, Qt, the
+      terminal, the wallpaper, and the GRUB background together so the system
+      never looks half-dressed.
+    </p>
+    <pre><code><span class="p">$</span> riffle              <span class="o"># show current theme</span>
+<span class="p">$</span> riffle light
+<span class="p">$</span> riffle dusk
+<span class="p">$</span> riffle accent clay</code></pre>
+    <p>Some already-open apps keep their old colours until you restart them. Otter tells you which ones.</p>
+
+    <h2 id="recovery">Recovery</h2>
+    <p>
+      If an update leaves you with a black screen or a broken login, reboot and
+      open the boot menu (hold <kbd>Shift</kbd> or tap <kbd>Esc</kbd> during
+      boot). Choose the snapshot named before the change. The restore takes
+      about twenty seconds and keeps your home directory.
+    </p>
+    <ol>
+      <li>Reboot the machine.</li>
+      <li>Open the GRUB menu and choose <strong>Snapshots</strong>.</li>
+      <li>Pick the restore point from before the update.</li>
+      <li>Boot normally and run <code>current --snapshots</code> to confirm.</li>
+    </ol>
+    <div class="note warn">
+      <strong>If the boot menu is unavailable</strong>, boot a live USB and use
+      the on-image recovery tool to restore the root subvolume. The guide is
+      published with the release; do not guess at subvolume names on a disk you
+      care about.
+    </div>
+
+    <h2 id="troubleshooting">Troubleshooting</h2>
+    <h3>Wi-Fi is missing</h3>
+    <p>Check whether the kernel sees the card and whether firmware is installed:</p>
+    <pre><code>lspci -k | grep -A3 -i network
+dmesg | grep -i firmware
+sudo apt install firmware-iwlwifi   <span class="o"># example</span></code></pre>
+    <p>If the device is new, try the Debian backports kernel before filing a bug.</p>
+
+    <h3>No sound</h3>
+    <pre><code>wpctl status
+pavucontrol</code></pre>
+    <p>Make sure the right output is selected and not muted. PipeWire and WirePlumber are installed by default.</p>
+
+    <h3>A black screen after boot</h3>
+    <p>At the boot menu, edit the kernel line and add <code>nomodeset</code> to get a desktop. Then report the GPU model with <code>otter doctor</code> attached.</p>
+
+    <h3>An update went wrong</h3>
+    <p>Restore the snapshot from the boot menu. Then run <code>otter logs</code> and include the output in a bug report.</p>
+
+    <h2 id="keyboard">Keyboard</h2>
+    <div class="table-wrap" style="margin-top:1rem">
+      <table class="table">
+        <thead><tr><th scope="col">Shortcut</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          <tr><td><kbd>Super</kbd></td><td>Open the Whisker menu</td></tr>
+          <tr><td><kbd>Super</kbd> + <kbd>T</kbd></td><td>Open a terminal</td></tr>
+          <tr><td><kbd>Super</kbd> + <kbd>E</kbd></td><td>Open the file manager</td></tr>
+          <tr><td><kbd>Super</kbd> + <kbd>L</kbd></td><td>Lock the screen</td></tr>
+          <tr><td><kbd>Print</kbd></td><td>Screenshot the window or screen</td></tr>
+          <tr><td><kbd>Super</kbd> + <kbd>←</kbd> / <kbd>→</kbd></td><td>Tile the window left or right</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="files">Where things live</h2>
+    <div class="table-wrap" style="margin-top:1rem">
+      <table class="table">
+        <thead><tr><th scope="col">Path</th><th scope="col">What it is</th></tr></thead>
+        <tbody>
+          <tr><td><code>/etc/otter/</code></td><td>Otter configuration; plain text, safe to read</td></tr>
+          <tr><td><code>/etc/otter/current.conf</code></td><td>Update and snapshot policy</td></tr>
+          <tr><td><code>~/.config/otter/</code></td><td>Per-user preferences for The Dam</td></tr>
+          <tr><td><code>/var/log/otter/</code></td><td>Tool logs; also visible with <code>otter logs</code></td></tr>
+          <tr><td><code>/usr/local/bin/</code></td><td>Where the five tools are installed in the scaffold</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="build">Build an ISO</h2>
+    <p>
+      The build scaffold uses Debian’s <code>live-build</code>. It is a starting
+      point, not yet a release pipeline: it produces a bootable live image, and
+      installer integration is still in progress.
+    </p>
+    <pre><code>git clone https://github.com/otterlinux/otter.git
+cd otter
+
+sudo apt install live-build debootstrap squashfs-tools xorriso \
+  grub-pc-bin grub-efi-amd64-bin mtools
+
+sudo ./distro/scripts/build-iso.sh</code></pre>
+    <p>Test it in QEMU (with KVM enabled for a usable speed):</p>
+    <pre><code>sudo ./distro/scripts/test-qemu.sh
+
+<span class="o"># or manually</span>
+qemu-system-x86_64 -m 4096 -smp 2 -enable-kvm \
+  -cdrom otter-1.0-riverbend-amd64.iso</code></pre>
+    <p>
+      Build artefacts land in <code>distro/build/</code>. Expect rough edges;
+      the scaffold is deliberately small and readable so it can be fixed.
+    </p>
+
+    <div class="note" style="margin-top:2rem">
+      <strong>Found a mistake?</strong> The docs live in the repository and are
+      edited like any other file. A clear bug report is a contribution.
+    </div>
+  </div>
+</div>

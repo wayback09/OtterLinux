@@ -1,0 +1,172 @@
+<section class="page-hero">
+  <div class="wrap">
+    <span class="pill"><span class="dot"></span> Release status · pre-alpha</span>
+    <h1>1.0 is still<br><em>in the water.</em></h1>
+    <p class="lede">
+      There is no public ISO yet. We’d rather ship something calm and tested
+      than something fast and fragile. Here’s exactly where things stand, and
+      what will be available when Riverbend surfaces.
+    </p>
+  </div>
+</section>
+
+<section class="section-tight">
+  <div class="wrap">
+    <div class="progress-card" data-reveal>
+      <div class="progress-top">
+        <h3>Otter 1.0 “Riverbend”</h3>
+        <span class="pill"><span class="dot"></span> In development</span>
+      </div>
+      <div class="progress-list">
+        <div class="progress-row">
+          <div class="progress-label"><span>Plan, brand, and site</span><span>100%</span></div>
+          <div class="bar"><span style="width:100%"></span></div>
+        </div>
+        <div class="progress-row">
+          <div class="progress-label"><span>Build system and live ISO</span><span>35%</span></div>
+          <div class="bar"><span style="width:35%"></span></div>
+        </div>
+        <div class="progress-row">
+          <div class="progress-label"><span>Installer and first-run flow</span><span>10%</span></div>
+          <div class="bar"><span style="width:10%"></span></div>
+        </div>
+        <div class="progress-row">
+          <div class="progress-label"><span>Hardware testing and QA</span><span>0%</span></div>
+          <div class="bar"><span style="width:0%"></span></div>
+        </div>
+        <div class="progress-row">
+          <div class="progress-label"><span>Signed release and mirrors</span><span>0%</span></div>
+          <div class="bar"><span style="width:0%"></span></div>
+        </div>
+      </div>
+      <div class="note" style="margin-top:1.4rem">
+        <strong>No public downloads yet.</strong> Development builds are internal
+        until the installer and rollback flow are trustworthy. Watch the
+        <a class="text-link" href="roadmap.html">roadmap</a> for the first public alpha.
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">Editions</p>
+      <h2>One default. Two later branches.</h2>
+      <p class="lede">Otter starts with a single, well-tested desktop. The smaller and more expert editions come after 1.0 is steady.</p>
+    </div>
+
+    <div class="grid-3">
+      <article class="card" data-reveal>
+        <div class="progress-top">
+          <span class="icon">[[icon:leaf]]</span>
+          <span class="pill">1.0</span>
+        </div>
+        <h3>Otter</h3>
+        <p>The default edition: Xfce 4.20, the full app set, Calamares, and Btrfs snapshots. Everything in this site describes this edition.</p>
+        <p style="margin-top:1rem"><span class="tl-state"><span class="dot"></span> In development</span></p>
+      </article>
+      <article class="card" data-reveal="2">
+        <div class="progress-top">
+          <span class="icon">[[icon:feather]]</span>
+          <span class="pill">1.1</span>
+        </div>
+        <h3>Otter Drift</h3>
+        <p>A minimal window-manager edition on Labwc and Wayland, for people who want the river without the railing. Planned after 1.1’s Wayland session lands.</p>
+        <p style="margin-top:1rem"><span class="tl-state faint"><span class="dot"></span> Planned</span></p>
+      </article>
+      <article class="card" data-reveal="3">
+        <div class="progress-top">
+          <span class="icon">[[icon:terminal]]</span>
+          <span class="pill">1.1</span>
+        </div>
+        <h3>Otter Core</h3>
+        <p>A netinstall image with no desktop selected. Same base, same tools, your call on the rest. Aimed at servers, VMs, and tinkerers.</p>
+        <p style="margin-top:1rem"><span class="tl-state faint"><span class="dot"></span> Planned</span></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section-alt">
+  <div class="wrap">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">Requirements</p>
+      <h2>Modest, on purpose.</h2>
+      <p class="lede">If your machine can run a modern browser, it can probably run Otter.</p>
+    </div>
+
+    <div class="table-wrap" data-reveal>
+      <table class="table">
+        <thead><tr><th scope="col">Component</th><th scope="col">Minimum</th><th scope="col">Recommended</th></tr></thead>
+        <tbody>
+          <tr><td><strong>CPU</strong></td><td>64-bit dual-core (x86_64)</td><td class="muted">Quad-core; arm64 planned for 1.1</td></tr>
+          <tr><td><strong>Memory</strong></td><td>2 GB RAM</td><td class="muted">4 GB or more</td></tr>
+          <tr><td><strong>Storage</strong></td><td>15 GB free</td><td class="muted">25 GB free; SSD strongly preferred</td></tr>
+          <tr><td><strong>Display</strong></td><td>1366 × 768</td><td class="muted">1920 × 1080</td></tr>
+          <tr><td><strong>Firmware</strong></td><td>BIOS or UEFI</td><td class="muted">UEFI; Secure Boot off in 1.0</td></tr>
+          <tr><td><strong>Graphics</strong></td><td>Kernel modesetting</td><td class="muted">Any GPU with a working open driver</td></tr>
+          <tr><td><strong>Media</strong></td><td>4 GB USB drive</td><td class="muted">8 GB USB 3 drive</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="hero-note">[[icon:lock]] Secure Boot is not supported in 1.0. A signed path is planned for 1.1; the installer will explain the trade-off plainly.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="section-head" data-reveal>
+      <p class="eyebrow">When it lands</p>
+      <h2>Four calm steps.</h2>
+      <p class="lede">These are the real commands, using example filenames. The final names and checksums will be published with the release.</p>
+    </div>
+
+    <div class="grid-2">
+      <div class="card card-flat" data-reveal>
+        <h3>1 · Download</h3>
+        <p>Grab the ISO, its SHA-256 file, and its minisign signature. Prefer a torrent when mirrors are busy.</p>
+        <pre class="code">otter-1.0-riverbend-amd64.iso
+otter-1.0-riverbend-amd64.iso.sha256
+otter-1.0-riverbend-amd64.iso.minisig</pre>
+      </div>
+      <div class="card card-flat" data-reveal="2">
+        <h3>2 · Verify</h3>
+        <p>Check the hash and the signature before writing anything to a drive.</p>
+        <pre class="code">sha256sum -c otter-1.0-riverbend-amd64.iso.sha256
+minisign -Vm otter-1.0-riverbend-amd64.iso \
+  -p otter.pub</pre>
+      </div>
+      <div class="card card-flat" data-reveal>
+        <h3>3 · Flash</h3>
+        <p>Find the right device with <code>lsblk</code>. Double-check it. Then write the image.</p>
+        <pre class="code">lsblk
+sudo dd if=otter-1.0-riverbend-amd64.iso \
+  of=/dev/sdX bs=4M status=progress oflag=sync</pre>
+      </div>
+      <div class="card card-flat" data-reveal="2">
+        <h3>4 · Boot &amp; install</h3>
+        <p>Boot the USB, choose “Install Otter”, and follow the installer. Btrfs with snapshots is the default; ext4 is one click away.</p>
+        <p style="margin-top:.7rem"><a class="text-link" href="docs.html#install">Read the install guide [[icon:arrow]]</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section-tight">
+  <div class="wrap">
+    <div class="cta" data-reveal>
+      <span class="pill"><span class="dot"></span> Impatient? Good.</span>
+      <h2>Build the river yourself.</h2>
+      <p>
+        The build scaffold is in the repository today. If you have a Debian
+        machine and a spare hour, you can produce a test ISO before we do.
+        Bring bug reports.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="docs.html#build">Build from source [[icon:arrow]]</a>
+        <a class="btn btn-secondary" href="plan.html#engineering">How releases work</a>
+      </div>
+    </div>
+  </div>
+</section>

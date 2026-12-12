@@ -1,0 +1,23 @@
+#!/bin/sh
+# Runs inside the live-build chroot after packages are installed.
+set -e
+
+chmod +x /usr/local/bin/otter  2>/dev/null || true
+chmod +x /usr/local/bin/den    2>/dev/null || true
+chmod +x /usr/local/bin/current 2>/dev/null || true
+chmod +x /usr/local/bin/paw    2>/dev/null || true
+chmod +x /usr/local/bin/riffle 2>/dev/null || true
+
+# Services that should be on in the live image / installed system.
+for svc in lightdm NetworkManager bluetooth cups apparmor; do
+	systemctl enable "$svc" 2>/dev/null || true
+done
+
+# Nothing should listen on the network by default.
+systemctl disable ssh 2>/dev/null || true
+
+# A small marker for the build.
+printf 'Otter Linux 1.0-dev\nBuilt: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+	> /etc/otter-build 2>/dev/null || true
+
+exit 0

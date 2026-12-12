@@ -1,0 +1,106 @@
+#!/bin/sh
+# den — install things across apt and Flatpak (prototype)
+set -eu
+
+usage() {
+	cat <<'EOF'
+den — one command for apt and Flatpak
+
+usage:
+  den search <term>
+  den add <package>            prefer Debian, fall back to Flathub
+  den add --apt <package>
+  den add --flatpak <app-id>
+  den remove <package>
+  den list
+  den update
+EOF
+}
+
+as_root() {
+	if [ "$(id -u)" -eq 0 ]; then
+		"$@"
+	else
+		sudo "$@"
+	fi
+}
+
+has_apt() { apt-cache show "$1" >/dev/null 2>&1; }
+has_flatpak() { command -v flatpak >/dev/null 2>&1; }
+
+cmd="${1:-}"
+[ "$#" -gt 0 ] && shift || true
+
+case "$cmd" in
+	search)
+		[ "$#" -ge 1 ] || { usage; exit 1; }
+		term="$*"
+		echo "debian:"
+		apt-cache search "$term" 2>/dev/null | head -n 15 || true
+		if has_flatpak; then
+			echo
+			echo "flathub:"
+			flatpak search "$term" 2>/dev/null | head -n 15 || true
+		fi
+		;;
+
+	add)
+		source="auto"
+		case "${1:-}" in
+			--flatpak) source="flatpak"; shift ;;
+			--apt) source="apt"; shift ;;
+		esac
+		[ "$#" -ge 1 ] || { usage; exit 1; }
+		pkg="$1"
+
+		if [ "$source" = "flatpak" ]; then
+			has_flatpak || { echo "den: flatpak is not installed" >&2; exit 1; }
+			as_root flatpak install -y flathub "$pkg"
+		elif [ "$source" = "apt" ] || has_apt "$pkg"; then
+			has_apt "$pkg" || { echo "den: no such Debian package: $pkg" >&2; exit 1; }
+			as_root apt install "$pkg"
+		elif has_flatpak; then
+			echo "den: no Debian package; trying Flathub..."
+			as_root flatpak install -y flathub "$pkg"
+		else
+			echo "den: nothing found for '$pkg'" >&2
+			exit 1
+		fi
+		;;
+
+	remove)
+		source="auto"
+		case "${1:-}" in
+			--flatpak) source="flatpak"; shift ;;
+			--apt) source="apt"; shift ;;
+		esac
+		[ "$#" -ge 1 ] || { usage; exit 1; }
+		pkg="$1"
+		if [ "$source" = "flatpak" ] || ! has_apt "$pkg"; then
+			as_root flatpak uninstall -y "$pkg" 2>/dev/null || \
+				{ echo "den: '$pkg' is not an installed Flatpak" >&2; exit 1; }
+		else
+			as_root apt remove "$pkg"
+		fi
+		;;
+
+	list)
+		echo "debian packages (manual):"
+		apt-mark showmanual 2>/dev/null | head -n 40 || true
+		if has_flatpak; then
+			echo
+			echo "flatpaks:"
+			flatpak list --app --columns=name,application 2>/dev/null || true
+		fi
+		;;
+
+	update)
+		as_root apt update
+		has_flatpak && as_root flatpak update -y || true
+		;;
+
+	*)
+		usage
+		exit 1
+		;;
+esac

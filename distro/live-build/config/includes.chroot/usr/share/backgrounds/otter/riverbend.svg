@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-label="Riverbend wallpaper: a calm teal river at dusk">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#071b1b"/>
+      <stop offset=".42" stop-color="#0d3a37"/>
+      <stop offset=".72" stop-color="#0f5c58"/>
+      <stop offset="1" stop-color="#082826"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#f2dfb8" stop-opacity=".85"/>
+      <stop offset=".38" stop-color="#e8c98e" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#e8c98e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d4f4a"/>
+      <stop offset="1" stop-color="#061e1d"/>
+    </linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+    <filter id="grain">
+      <feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".05"/></feComponentTransfer>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="1180" cy="238" r="280" fill="url(#glow)" filter="url(#soft)"/>
+  <circle cx="1180" cy="238" r="64" fill="#f5e7c6" opacity=".92"/>
+
+  <g fill="#f5e7c6" opacity=".55">
+    <circle cx="250" cy="150" r="1.6"/>
+    <circle cx="420" cy="96" r="1.2"/>
+    <circle cx="620" cy="188" r="1.4"/>
+    <circle cx="780" cy="120" r="1"/>
+    <circle cx="980" cy="92" r="1.5"/>
+    <circle cx="1390" cy="130" r="1.3"/>
+    <circle cx="1460" cy="310" r="1.1"/>
+    <circle cx="340" cy="300" r="1.2"/>
+  </g>
+
+  <path d="M0 560C210 496 360 520 540 566c190 49 330 42 500-8 188-55 344-54 560 10v332H0Z" fill="#0a3330" opacity=".85"/>
+  <path d="M0 636c220-58 386-22 560 22 180 46 342 36 512-22 196-67 356-54 528 12v252H0Z" fill="#082723"/>
+  <path d="M0 714c240-50 402-8 590 34 186 41 340 18 508-34 182-56 338-42 502 18v168H0Z" fill="#061d1b"/>
+  <path d="M0 796c256-38 428 8 620 36 196 29 360 8 528-24 168-32 300-22 452 18v74H0Z" fill="#041413"/>
+
+  <g fill="none" stroke="#8fe3c9" stroke-linecap="round">
+    <path d="M180 620c120-18 230-14 340 6" opacity=".16" stroke-width="2"/>
+    <path d="M760 668c140-24 280-20 420 8" opacity=".13" stroke-width="2"/>
+    <path d="M1040 586c100-12 190-6 280 12" opacity=".2" stroke-width="1.6"/>
+    <path d="M360 760c160-22 300-10 450 16" opacity=".1" stroke-width="2.4"/>
+    <path d="M980 806c130-14 240-4 350 18" opacity=".1" stroke-width="2"/>
+  </g>
+
+  <g fill="#8fe3c9" opacity=".5">
+    <circle cx="302" cy="690" r="2"/>
+    <circle cx="355" cy="706" r="1.4"/>
+    <circle cx="1188" cy="700" r="1.8"/>
+    <circle cx="1256" cy="720" r="1.2"/>
+  </g>
+
+  <rect width="1600" height="900" filter="url(#grain)" opacity=".55"/>
+</svg>

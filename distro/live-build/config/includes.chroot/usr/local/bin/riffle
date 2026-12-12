@@ -1,0 +1,60 @@
+#!/bin/sh
+# riffle — switch light, dark, and accent themes (prototype)
+set -eu
+
+WALL_DIR="/usr/share/backgrounds/otter"
+usage() {
+	cat <<'EOF'
+riffle — change the mood
+
+usage:
+  riffle                show the current theme
+  riffle light
+  riffle dusk
+  riffle accent <colour>   (placeholder)
+EOF
+}
+
+show_current() {
+	if command -v xfconf-query >/dev/null 2>&1; then
+		printf '  gtk theme   %s\n' "$(xfconf-query -c xsettings -p /Net/ThemeName 2>/dev/null || echo unknown)"
+		printf '  window      %s\n' "$(xfconf-query -c xfwm4 -p /general/theme 2>/dev/null || echo unknown)"
+	else
+		echo "  xfconf is not available."
+	fi
+}
+
+set_wallpaper() {
+	[ -f "$1" ] || return 0
+	command -v xfconf-query >/dev/null 2>&1 || return 0
+	xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$' | while read -r prop; do
+		xfconf-query -c xfce4-desktop -p "$prop" -s "$1" 2>/dev/null || true
+	done
+}
+
+apply() {
+	gtk="$1"
+	xfwm="$2"
+	wall="$3"
+	if command -v xfconf-query >/dev/null 2>&1; then
+		xfconf-query -c xsettings -p /Net/ThemeName -s "$gtk" 2>/dev/null || true
+		xfconf-query -c xfwm4 -p /general/theme -s "$xfwm" 2>/dev/null || true
+		set_wallpaper "$wall"
+	fi
+	echo "  theme      $4"
+	echo "  wallpaper  $(basename "$wall")"
+	echo
+	echo "  already-open apps pick it up on next launch."
+}
+
+case "${1:-}" in
+	"") show_current ;;
+	light) apply "Riverbend" "Riverbend" "$WALL_DIR/riverbend.svg" "riverbend / light" ;;
+	dusk|dark) apply "Riverbend-Dusk" "Riverbend-Dusk" "$WALL_DIR/riverbend.svg" "riverbend / dusk" ;;
+	accent)
+		echo "riffle: accent switching is planned; the prototype keeps the teal accent." >&2
+		exit 1
+		;;
+	help|-h|--help) usage ;;
+	*) usage >&2; exit 1 ;;
+esac

@@ -1,0 +1,17 @@
+distro/build/
+distro/live-build/binary/
+distro/live-build/chroot/
+distro/live-build/cache/
+distro/live-build/.build/
+distro/live-build/config/binary
+distro/live-build/config/bootstrap
+distro/live-build/config/chroot
+distro/live-build/config/common
+distro/live-build/config/source
+distro/live-build/config/*.conf
+*.iso
+*.sha256
+*.minisig
+*.torrent
+.DS_Store
+__pycache__/

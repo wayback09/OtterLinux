@@ -1,0 +1,251 @@
+<section class="page-hero plan-hero">
+  <div class="wrap">
+    <span class="pill"><span class="dot"></span> The plan · v0.1 · Dec 2026</span>
+    <h1>The whole river,<br><em>on one page.</em></h1>
+    <p class="lede">
+      A working plan for Otter Linux 1.0 “Riverbend”: what it is, what it runs,
+      how it ships, and what still needs deciding. The full Markdown version is
+      in the repository and linked at the bottom.
+    </p>
+    <div class="plan-meta">
+      <span><strong>Base</strong> Debian 13 stable</span>
+      <span><strong>Desktop</strong> Xfce 4.20</span>
+      <span><strong>Target</strong> October 2027</span>
+      <span><strong>Licence</strong> GPL-3.0</span>
+    </div>
+  </div>
+</section>
+
+<div class="wrap docs-layout">
+  <aside class="docs-side" aria-label="Plan sections">
+    <div class="docs-side-group">
+      <h4>The idea</h4>
+      <a href="#vision">Vision</a>
+      <a href="#principles">Principles</a>
+      <a href="#editions">Editions</a>
+    </div>
+    <div class="docs-side-group">
+      <h4>The build</h4>
+      <a href="#foundation">Foundation</a>
+      <a href="#software">Default software</a>
+      <a href="#tools">The Dam</a>
+    </div>
+    <div class="docs-side-group">
+      <h4>The release</h4>
+      <a href="#engineering">Engineering</a>
+      <a href="#quality">Quality bar</a>
+      <a href="#roadmap">Roadmap</a>
+    </div>
+    <div class="docs-side-group">
+      <h4>The honest bits</h4>
+      <a href="#risks">Risks</a>
+      <a href="#open">Open decisions</a>
+      <a href="#help">Get involved</a>
+    </div>
+  </aside>
+
+  <div class="docs-content">
+    <div class="note">
+      <strong>This is a plan, not a promise.</strong> Otter 1.0 is pre-alpha.
+      Dates, defaults, and even some names can move if testing says they should.
+    </div>
+
+    <h2 id="vision">Vision</h2>
+    <p>
+      Otter is a small, calm Linux for people who want a desktop that feels
+      finished. It is built on Debian stable, dressed in a warm teal theme,
+      and designed around one question: <em>can we remove something without
+      making the day worse?</em>
+    </p>
+    <p>
+      It is for the laptop in the drawer, the mini-PC on the desk, and the
+      person who is tired of being marketed to by their own computer. It is not
+      for gaming-first setups, bleeding-edge hardware, or servers.
+    </p>
+
+    <h2 id="principles">Principles</h2>
+    <div class="grid-2" style="margin-top:1rem">
+      <div class="card card-flat">
+        <h3>Calm by default</h3>
+        <p>Quiet updates, few notifications, no telemetry, no accounts, no dark patterns.</p>
+      </div>
+      <div class="card card-flat">
+        <h3>Small on purpose</h3>
+        <p>One desktop, one installer, one app per job. Every default has to earn its place.</p>
+      </div>
+      <div class="card card-flat">
+        <h3>Honest software</h3>
+        <p>Plain config files, standard Debian tools, readable scripts, and errors that explain themselves.</p>
+      </div>
+      <div class="card card-flat">
+        <h3>Reversible</h3>
+        <p>Snapshots before system changes and a boot-menu path back. Exploration should be safe.</p>
+      </div>
+      <div class="card card-flat">
+        <h3>Built in the open</h3>
+        <p>The plan, build scripts, and decisions are public. Forks are welcome, not feared.</p>
+      </div>
+      <div class="card card-flat">
+        <h3>Boring on purpose</h3>
+        <p>Stable base, conservative defaults, and no rewrite because something new is shiny.</p>
+      </div>
+    </div>
+
+    <h2 id="editions">Editions</h2>
+    <div class="table-wrap" style="margin-top:1rem">
+      <table class="table">
+        <thead><tr><th scope="col">Edition</th><th scope="col">Desktop</th><th scope="col">For</th><th scope="col">When</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Otter</strong></td><td>Xfce 4.20 / X11</td><td class="muted">The default desktop, full app set</td><td>1.0</td></tr>
+          <tr><td><strong>Otter Drift</strong></td><td>Labwc / Wayland</td><td class="muted">Minimal tiling-ish session, advanced users</td><td>1.1</td></tr>
+          <tr><td><strong>Otter Core</strong></td><td>None (netinstall)</td><td class="muted">Servers, VMs, build-your-own</td><td>1.1</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="foundation">Technical foundation</h2>
+    <div class="table-wrap" style="margin-top:1rem">
+      <table class="table">
+        <thead><tr><th scope="col">Layer</th><th scope="col">Choice</th><th scope="col">Why</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Base</strong></td><td>Debian 13 “Trixie” stable</td><td class="muted">Long support, huge archive, familiar tooling</td></tr>
+          <tr><td><strong>Kernel</strong></td><td>Debian 6.12 LTS</td><td class="muted">Stable, patched, with backports when needed</td></tr>
+          <tr><td><strong>Init</strong></td><td>systemd</td><td class="muted">Standard, well documented, no surprises</td></tr>
+          <tr><td><strong>Desktop</strong></td><td>Xfce 4.20</td><td class="muted">Light, familiar, configurable with plain files</td></tr>
+          <tr><td><strong>Display</strong></td><td>X11 in 1.0; Labwc in 1.1</td><td class="muted">Stability first; Wayland when it is ready</td></tr>
+          <tr><td><strong>Login</strong></td><td>LightDM + Riverbend greeter</td><td class="muted">Small, themeable, reliable</td></tr>
+          <tr><td><strong>Filesystem</strong></td><td>Btrfs + Timeshift + grub-btrfs</td><td class="muted">Snapshot restore from the boot menu; ext4 fallback</td></tr>
+          <tr><td><strong>Installer</strong></td><td>Calamares</td><td class="muted">Proven, brandable, supports encryption and dual boot</td></tr>
+          <tr><td><strong>Audio</strong></td><td>PipeWire + WirePlumber</td><td class="muted">Modern defaults, good Bluetooth support</td></tr>
+          <tr><td><strong>Network</strong></td><td>NetworkManager</td><td class="muted">Works with Wi-Fi, VPNs, and the tray</td></tr>
+          <tr><td><strong>Firmware</strong></td><td>BIOS + UEFI</td><td class="muted">One ISO; Secure Boot off in 1.0</td></tr>
+          <tr><td><strong>Arch</strong></td><td>x86_64 in 1.0</td><td class="muted">arm64 planned for 1.1</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Security defaults</h3>
+    <ul>
+      <li>AppArmor enabled by default; profiles for the browser and core services.</li>
+      <li>nftables with a default-deny inbound policy; no open ports by default.</li>
+      <li>Automatic security updates, with a quiet reboot hint.</li>
+      <li>Full-disk encryption offered in the installer, not forced.</li>
+      <li>No telemetry, no crash pings, no account, no phone-home.</li>
+      <li>Signed ISOs and checksums; a public security contact before 1.0.</li>
+    </ul>
+
+    <h2 id="software">Default software</h2>
+    <p>One good app per job. Everything else is a <code>den add</code> away.</p>
+    <div class="table-wrap" style="margin-top:1rem">
+      <table class="table">
+        <thead><tr><th scope="col">Job</th><th scope="col">Default</th><th scope="col">Note</th></tr></thead>
+        <tbody>
+          <tr><td>Web</td><td>Firefox ESR</td><td class="muted">Long support, no snap, no account</td></tr>
+          <tr><td>Mail</td><td>Thunderbird</td><td class="muted">Local-first, familiar</td></tr>
+          <tr><td>Office</td><td>LibreOffice Writer, Calc, Impress</td><td class="muted">The standard; module split still under review</td></tr>
+          <tr><td>Video</td><td>Celluloid</td><td class="muted">mpv under the hood, simple UI</td></tr>
+          <tr><td>Music</td><td>Rhythmbox</td><td class="muted">Local library first, no streaming upsell</td></tr>
+          <tr><td>Images</td><td>GIMP</td><td class="muted">Full editor; lighter viewer included</td></tr>
+          <tr><td>PDF</td><td>Evince</td><td class="muted">Fast, accessible</td></tr>
+          <tr><td>Text</td><td>Mousepad</td><td class="muted">Plain, quick, no telemetry</td></tr>
+          <tr><td>Backups</td><td>Timeshift</td><td class="muted">System snapshots; home backup is separate</td></tr>
+          <tr><td>Apps</td><td>GNOME Software + Flathub</td><td class="muted">Flathub is opt-in during first run</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="tools">The Dam</h2>
+    <p>Five small tools, installed as a signed <code>otter-tools</code> package. They are wrappers, not a new package manager.</p>
+    <div class="table-wrap" style="margin-top:1rem">
+      <table class="table">
+        <thead><tr><th scope="col">Tool</th><th scope="col">What it does</th><th scope="col">Underneath</th></tr></thead>
+        <tbody>
+          <tr><td><code>paw</code></td><td>First-run welcome, Wi-Fi, Flathub, snapshot, theme</td><td class="muted">Shell + zenity / GTK</td></tr>
+          <tr><td><code>den</code></td><td>Install and remove apps across apt and Flatpak</td><td class="muted">apt, flatpak</td></tr>
+          <tr><td><code>current</code></td><td>Snapshot, update, roll back, list restore points</td><td class="muted">apt, Timeshift</td></tr>
+          <tr><td><code>otter</code></td><td>System info, health checks, logs, help</td><td class="muted">Shell + standard tools</td></tr>
+          <tr><td><code>riffle</code></td><td>Switch light, dark, and accent themes everywhere</td><td class="muted">xfconf, GTK/Qt config</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="engineering">Release engineering</h2>
+    <p>
+      Builds use Debian <code>live-build</code> in a container, with a QEMU smoke
+      test before any artefact is published. The pipeline is intentionally
+      boring and reproducible enough to audit.
+    </p>
+    <ol>
+      <li><strong>Lint and test</strong> the tools and the build config.</li>
+      <li><strong>Build the ISO</strong> in a pinned Debian container.</li>
+      <li><strong>Boot it</strong> in QEMU: live session, installer, first boot, snapshot restore.</li>
+      <li><strong>Sign</strong> the ISO and checksums with minisign.</li>
+      <li><strong>Publish</strong> to mirrors and a torrent; update the release metadata.</li>
+    </ol>
+    <p>
+      Channels: <code>stable</code>, <code>preview</code>, and <code>edge</code>
+      (Debian backports). Stable is the default; preview is opt-in; edge is for
+      testers and is never recommended in the first-run wizard.
+    </p>
+
+    <h2 id="quality">Quality bar</h2>
+    <ul>
+      <li>Install matrix: BIOS/UEFI × Btrfs/ext4 × encrypted/plain × 2/4 GB RAM.</li>
+      <li>At least 50 real machines before 1.0, including old Intel and AMD laptops.</li>
+      <li>Every release candidate passes install, update, rollback, suspend, Wi-Fi, audio, and printing checks.</li>
+      <li>Accessibility pass: Orca, high contrast, large text, keyboard-only install.</li>
+      <li>Documentation reviewed against the ISO, not from memory.</li>
+    </ul>
+
+    <h2 id="roadmap">Roadmap</h2>
+    <p>
+      0.1 Pebble (Feb 2027) → 0.5 Brook (Apr 2027) → 0.9 Rapids (Jul 2027) →
+      1.0 Riverbend (Oct 2027) → 1.1 Oxbow (2028) → 2.0 Estuary (2029).
+      The full detail lives on the <a class="text-link" href="roadmap.html">roadmap page</a>.
+    </p>
+
+    <h2 id="risks">Risks, named honestly</h2>
+    <div class="table-wrap" style="margin-top:1rem">
+      <table class="table">
+        <thead><tr><th scope="col">Risk</th><th scope="col">Why it matters</th><th scope="col">Mitigation</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Scope creep</strong></td><td class="muted">A small distro can die of features</td><td>One desktop, one installer, a written non-goals list</td></tr>
+          <tr><td><strong>Hardware gaps</strong></td><td class="muted">Wi-Fi and suspend bugs make a bad first impression</td><td>Public test matrix, firmware docs, backports kernel option</td></tr>
+          <tr><td><strong>Secure Boot</strong></td><td class="muted">Unsigned images are inconvenient on new laptops</td><td>Document clearly in 1.0; signed path planned for 1.1</td></tr>
+          <tr><td><strong>Maintainer time</strong></td><td class="muted">One person cannot test everything</td><td>Small surface, automation, contributors, honest dates</td></tr>
+          <tr><td><strong>Trust</strong></td><td class="muted">A niche distro must earn security credibility</td><td>Signed releases, public builds, no telemetry, disclosure policy</td></tr>
+          <tr><td><strong>Legal</strong></td><td class="muted">Debian marks and third-party licences need care</td><td>Clear disclaimer, GPL compliance, trademark policy before 1.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="open">Open decisions</h2>
+    <div class="note warn">
+      <strong>Not settled yet.</strong> These are the questions still being
+      argued about. The current leaning is in brackets.
+    </div>
+    <ul>
+      <li><strong>Office suite:</strong> full LibreOffice vs a smaller Writer/Calc-only set. <em>[full, for familiarity]</em></li>
+      <li><strong>Wayland timing:</strong> ship Labwc in 1.0 or keep it for 1.1. <em>[1.1, for stability]</em></li>
+      <li><strong>arm64:</strong> include in 1.0 or wait for 1.1. <em>[1.1, to keep QA honest]</em></li>
+      <li><strong>Secure Boot:</strong> custom key enrollment vs a signed shim path. <em>[reviewing both for 1.1]</em></li>
+      <li><strong>App store:</strong> GNOME Software vs a smaller Flatpak-only front end. <em>[GNOME Software for 1.0]</em></li>
+    </ul>
+
+    <h2 id="help">Get involved</h2>
+    <p>
+      Testing, translation, design, documentation, packaging, and patience are
+      all welcome. The <a class="text-link" href="roadmap.html#help">roadmap page</a>
+      lists the practical ways to help.
+    </p>
+    <p style="margin-top:1.4rem">
+      <a class="btn btn-secondary" href="PLAN.md" download>Download the full plan (.md) [[icon:download]]</a>
+    </p>
+
+    <div class="note" style="margin-top:1.6rem">
+      <strong>Last updated:</strong> December 2026. This page and
+      <code>PLAN.md</code> are generated from the same source of truth in the
+      project repository.
+    </div>
+  </div>
+</div>

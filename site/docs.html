@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentation — Otter Linux</title>
+<meta name="description" content="Preview documentation for Otter Linux: install, first run, the otter, den, current, paw, and riffle tools, recovery, and troubleshooting.">
+<link rel="canonical" href="https://otterlinux.freebuff.site/docs.html">
+<meta name="theme-color" content="#f4efe4">
+<meta name="color-scheme" content="light dark">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Otter Linux">
+<meta property="og:title" content="Documentation — Otter Linux">
+<meta property="og:description" content="Preview documentation for Otter Linux: install, first run, the otter, den, current, paw, and riffle tools, recovery, and troubleshooting.">
+<meta property="og:url" content="https://otterlinux.freebuff.site/docs.html">
+<meta property="og:image" content="https://otterlinux.freebuff.site/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Rill the otter beside the words: a small, calm Linux that grows on you.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://otterlinux.freebuff.site/assets/og.png">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="assets/favicon.ico" sizes="64x64">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+<script>
+  (function () {
+    document.documentElement.classList.add("js");
+    var saved = null;
+    var preview = null;
+    try { saved = localStorage.getItem("otter-theme"); } catch (e) {}
+    try { preview = new URLSearchParams(window.location.search).get("theme"); } catch (e) {}
+    if (preview === "dark" || preview === "light") {
+      document.documentElement.dataset.theme = preview;
+    } else if (saved === "dark" || saved === "light") {
+      document.documentElement.dataset.theme = saved;
+    } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+      document.documentElement.dataset.theme = "dark";
+    }
+  })();
+</script>
+<noscript>
+  <style>
+    [data-reveal] { opacity: 1 !important; transform: none !important; }
+    .tool-panel { display: block !important; }
+  </style>
+</noscript>
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="index.html" aria-label="Otter Linux home">
+      <img class="brand-mark" src="assets/otter-mark.svg" alt="" width="30" height="30">
+      <span>otter<em>linux</em></span>
+    </a>
+
+    <nav class="nav-links" id="main-menu" aria-label="Main">
+      <a href="features.html">Why Otter</a>
+      <a href="download.html">Download</a>
+      <a href="docs.html">Docs</a>
+      <a href="roadmap.html">Roadmap</a>
+      <a href="plan.html">Plan</a>
+      <a href="about.html">About</a>
+    </nav>
+
+    <div class="nav-actions">
+      <a class="icon-btn nav-source" href="https://github.com/otterlinux" aria-label="Otter Linux on GitHub" title="Source (placeholder)">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A11.5 11.5 0 0 0 23.5 12C23.5 5.7 18.3.5 12 .5Z"/></svg>
+      </a>
+      <button class="theme-toggle icon-btn" type="button" aria-label="Switch to dark theme" aria-pressed="false">
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+      </button>
+      <button class="nav-toggle icon-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="main-menu">
+        <svg class="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section class="page-hero">
+  <div class="wrap">
+    <span class="pill"><span class="dot"></span> Preview docs · 1.0</span>
+    <h1>The manual,<br><em>before the manual.</em></h1>
+    <p class="lede">
+      How Otter is meant to work, written before the release so the behaviour
+      has something to be held to. Commands may still change; the calm will not.
+    </p>
+  </div>
+</section>
+
+<div class="wrap docs-layout">
+  <aside class="docs-side" aria-label="Documentation sections">
+    <div class="docs-side-group">
+      <h4>Start</h4>
+      <a href="#start">Overview</a>
+      <a href="#install">Install</a>
+      <a href="#first-run">First run</a>
+    </div>
+    <div class="docs-side-group">
+      <h4>The Dam</h4>
+      <a href="#otter">otter</a>
+      <a href="#den">den</a>
+      <a href="#current">current</a>
+      <a href="#paw">paw</a>
+      <a href="#riffle">riffle</a>
+    </div>
+    <div class="docs-side-group">
+      <h4>Care</h4>
+      <a href="#recovery">Recovery</a>
+      <a href="#troubleshooting">Troubleshooting</a>
+    </div>
+    <div class="docs-side-group">
+      <h4>Reference</h4>
+      <a href="#keyboard">Keyboard</a>
+      <a href="#files">Files</a>
+      <a href="#build">Build an ISO</a>
+    </div>
+  </aside>
+
+  <div class="docs-content">
+    <div class="note warn">
+      <strong>Preview documentation.</strong> Otter 1.0 has not been released.
+      Everything here describes the intended 1.0 behaviour and may change before
+      the first stable ISO. There is no public download yet.
+    </div>
+
+    <h2 id="start">Overview</h2>
+    <p>
+      Otter is Debian 13 stable with a small, opinionated layer on top: an Xfce
+      desktop, a Riverbend theme, Btrfs snapshots, and five command-line tools
+      called <strong>The Dam</strong>. If you know <code>apt</code>,
+      <code>systemd</code>, and Xfce, you already know most of Otter.
+    </p>
+    <p>The five tools are deliberately small:</p>
+    <ul>
+      <li><code>paw</code> — the first-run welcome wizard.</li>
+      <li><code>den</code> — install and remove apps across apt and Flathub.</li>
+      <li><code>current</code> — safe updates with a snapshot first.</li>
+      <li><code>otter</code> — system information, health checks, and help.</li>
+      <li><code>riffle</code> — switch light, dark, and accent themes.</li>
+    </ul>
+    <p>
+      Nothing is hidden. Every tool is a readable script or a small Python
+      program, and every action maps to a standard Debian mechanism.
+    </p>
+
+    <h2 id="install">Install</h2>
+    <h3>Before you start</h3>
+    <p>
+      You need a 64-bit machine, 2 GB of RAM, 15 GB of disk, and a 4 GB USB
+      drive. Secure Boot must be off in 1.0. Back up anything you cannot lose
+      before touching a disk.
+    </p>
+
+    <h3>Write the USB</h3>
+    <p>Find the device name with <code>lsblk</code>, then write the image. The example targets <code>/dev/sdX</code>; replace it with your USB drive, not your system disk.</p>
+    <pre><code>lsblk
+sudo dd if=otter-1.0-riverbend-amd64.iso \
+  of=/dev/sdX bs=4M status=progress oflag=sync</code></pre>
+
+    <h3>Boot the installer</h3>
+    <p>
+      Choose <strong>Install Otter</strong> from the boot menu. The installer
+      asks for language, keyboard, disk, user, and a summary. The default disk
+      layout is Btrfs with snapshots enabled; ext4 and full-disk encryption are
+      one click away.
+    </p>
+    <div class="note">
+      <strong>Snapshots are not backups.</strong> They protect against a bad
+      update, not a dead drive or a spilled cup. Otter will point you at real
+      backup tools during first run.
+    </div>
+
+    <h2 id="first-run">First run</h2>
+    <p>
+      On first login, <code>paw</code> opens once. It connects Wi-Fi, offers
+      Flathub, takes an initial snapshot, and asks which theme you prefer.
+      Nothing is enabled silently.
+    </p>
+    <pre><code><span class="p">$</span> paw
+
+  ~ welcome to otter ~
+
+  [1] connect to wi-fi         done
+  [2] enable flathub           done
+  [3] take a first snapshot    done
+  [4] pick a theme             riverbend
+
+  You’re all set. Type <span class="o">otter</span> any time.</code></pre>
+    <p>To skip the wizard, run <code>paw --skip</code>. To see it again, run <code>paw</code>.</p>
+    <p>Then check the water:</p>
+    <pre><code><span class="p">$</span> current --check
+<span class="p">$</span> otter doctor</code></pre>
+
+    <h2 id="otter">otter</h2>
+    <p>The friendly front door. With no arguments it prints a short system summary.</p>
+    <pre><code><span class="p">$</span> otter
+      ___
+     /o o\    otter 1.0 “riverbend”
+    (  ^  )   xfce 4.20 · linux 6.12 · x86_64
+     \___/    up 2h 14m · 1.1G / 3.8G · 41°C
+              debian 13 · 1,842 packages · 6 flatpaks</code></pre>
+    <p><code>otter doctor</code> checks the things that usually go wrong after an update: the bootloader, snapshot service, free space, failed units, and firmware updates.</p>
+    <pre><code><span class="p">$</span> otter doctor
+  bootloader      ok
+  snapshots       ok (4)
+  disk space      ok (68% free)
+  failed units    none
+  firmware        updates available (1)
+
+  <span class="o">one suggestion: run `fwupdmgr update` when convenient.</span></code></pre>
+    <p>Other commands: <code>otter about</code>, <code>otter help</code>, and <code>otter logs</code>.</p>
+
+    <h2 id="den">den</h2>
+    <p>
+      One command for both Debian packages and Flathub. <code>den</code> prefers
+      a native Debian package, falls back to Flathub, and tells you which one it
+      chose. It never adds third-party apt repositories behind your back.
+    </p>
+    <pre><code><span class="p">$</span> den search notes
+<span class="p">$</span> den add gimp
+<span class="p">$</span> den add --flatpak org.keepassxc.KeePassXC
+<span class="p">$</span> den remove gimp
+<span class="p">$</span> den list</code></pre>
+    <p>Use <code>--apt</code> or <code>--flatpak</code> to force a source. If a package would change core system libraries, <code>den</code> stops and asks first.</p>
+
+    <h2 id="current">current</h2>
+    <p>
+      <code>current</code> is the only update command you need. Security updates
+      also install automatically in the background; <code>current</code> is for
+      the deliberate, feature-level update.
+    </p>
+    <pre><code><span class="p">$</span> current --check       <span class="o"># what is waiting?</span>
+<span class="p">$</span> current               <span class="o"># snapshot, then update</span>
+<span class="p">$</span> current --snapshots   <span class="o"># list restore points</span>
+<span class="p">$</span> current --rollback    <span class="o"># restore the last snapshot</span></code></pre>
+    <p>
+      A snapshot is named <code>before-update-YYYY-MM-DD</code>. If the update
+      needs a reboot, Otter says so once, quietly, and waits. The configuration
+      lives in <code>/etc/otter/current.conf</code>.
+    </p>
+
+    <h2 id="paw">paw</h2>
+    <p>
+      The first-run wizard. It is a polite shell around tools you already have,
+      not a daemon. Run it again at any time to reconnect Flathub, take a fresh
+      snapshot, or change the theme. <code>paw --skip</code> disables the
+      automatic first-run launch for the current user.
+    </p>
+
+    <h2 id="riffle">riffle</h2>
+    <p>
+      One theme, four surfaces. <code>riffle</code> updates GTK, Qt, the
+      terminal, the wallpaper, and the GRUB background together so the system
+      never looks half-dressed.
+    </p>
+    <pre><code><span class="p">$</span> riffle              <span class="o"># show current theme</span>
+<span class="p">$</span> riffle light
+<span class="p">$</span> riffle dusk
+<span class="p">$</span> riffle accent clay</code></pre>
+    <p>Some already-open apps keep their old colours until you restart them. Otter tells you which ones.</p>
+
+    <h2 id="recovery">Recovery</h2>
+    <p>
+      If an update leaves you with a black screen or a broken login, reboot and
+      open the boot menu (hold <kbd>Shift</kbd> or tap <kbd>Esc</kbd> during
+      boot). Choose the snapshot named before the change. The restore takes
+      about twenty seconds and keeps your home directory.
+    </p>
+    <ol>
+      <li>Reboot the machine.</li>
+      <li>Open the GRUB menu and choose <strong>Snapshots</strong>.</li>
+      <li>Pick the restore point from before the update.</li>
+      <li>Boot normally and run <code>current --snapshots</code> to confirm.</li>
+    </ol>
+    <div class="note warn">
+      <strong>If the boot menu is unavailable</strong>, boot a live USB and use
+      the on-image recovery tool to restore the root subvolume. The guide is
+      published with the release; do not guess at subvolume names on a disk you
+      care about.
+    </div>
+
+    <h2 id="troubleshooting">Troubleshooting</h2>
+    <h3>Wi-Fi is missing</h3>
+    <p>Check whether the kernel sees the card and whether firmware is installed:</p>
+    <pre><code>lspci -k | grep -A3 -i network
+dmesg | grep -i firmware
+sudo apt install firmware-iwlwifi   <span class="o"># example</span></code></pre>
+    <p>If the device is new, try the Debian backports kernel before filing a bug.</p>
+
+    <h3>No sound</h3>
+    <pre><code>wpctl status
+pavucontrol</code></pre>
+    <p>Make sure the right output is selected and not muted. PipeWire and WirePlumber are installed by default.</p>
+
+    <h3>A black screen after boot</h3>
+    <p>At the boot menu, edit the kernel line and add <code>nomodeset</code> to get a desktop. Then report the GPU model with <code>otter doctor</code> attached.</p>
+
+    <h3>An update went wrong</h3>
+    <p>Restore the snapshot from the boot menu. Then run <code>otter logs</code> and include the output in a bug report.</p>
+
+    <h2 id="keyboard">Keyboard</h2>
+    <div class="table-wrap" style="margin-top:1rem">
+      <table class="table">
+        <thead><tr><th scope="col">Shortcut</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          <tr><td><kbd>Super</kbd></td><td>Open the Whisker menu</td></tr>
+          <tr><td><kbd>Super</kbd> + <kbd>T</kbd></td><td>Open a terminal</td></tr>
+          <tr><td><kbd>Super</kbd> + <kbd>E</kbd></td><td>Open the file manager</td></tr>
+          <tr><td><kbd>Super</kbd> + <kbd>L</kbd></td><td>Lock the screen</td></tr>
+          <tr><td><kbd>Print</kbd></td><td>Screenshot the window or screen</td></tr>
+          <tr><td><kbd>Super</kbd> + <kbd>←</kbd> / <kbd>→</kbd></td><td>Tile the window left or right</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="files">Where things live</h2>
+    <div class="table-wrap" style="margin-top:1rem">
+      <table class="table">
+        <thead><tr><th scope="col">Path</th><th scope="col">What it is</th></tr></thead>
+        <tbody>
+          <tr><td><code>/etc/otter/</code></td><td>Otter configuration; plain text, safe to read</td></tr>
+          <tr><td><code>/etc/otter/current.conf</code></td><td>Update and snapshot policy</td></tr>
+          <tr><td><code>~/.config/otter/</code></td><td>Per-user preferences for The Dam</td></tr>
+          <tr><td><code>/var/log/otter/</code></td><td>Tool logs; also visible with <code>otter logs</code></td></tr>
+          <tr><td><code>/usr/local/bin/</code></td><td>Where the five tools are installed in the scaffold</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="build">Build an ISO</h2>
+    <p>
+      The build scaffold uses Debian’s <code>live-build</code>. It is a starting
+      point, not yet a release pipeline: it produces a bootable live image, and
+      installer integration is still in progress.
+    </p>
+    <pre><code>git clone https://github.com/otterlinux/otter.git
+cd otter
+
+sudo apt install live-build debootstrap squashfs-tools xorriso \
+  grub-pc-bin grub-efi-amd64-bin mtools
+
+sudo ./distro/scripts/build-iso.sh</code></pre>
+    <p>Test it in QEMU (with KVM enabled for a usable speed):</p>
+    <pre><code>sudo ./distro/scripts/test-qemu.sh
+
+<span class="o"># or manually</span>
+qemu-system-x86_64 -m 4096 -smp 2 -enable-kvm \
+  -cdrom otter-1.0-riverbend-amd64.iso</code></pre>
+    <p>
+      Build artefacts land in <code>distro/build/</code>. Expect rough edges;
+      the scaffold is deliberately small and readable so it can be fixed.
+    </p>
+
+    <div class="note" style="margin-top:2rem">
+      <strong>Found a mistake?</strong> The docs live in the repository and are
+      edited like any other file. A clear bug report is a contribution.
+    </div>
+  </div>
+</div>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="index.html">
+          <img class="brand-mark" src="assets/otter-mark.svg" alt="" width="30" height="30">
+          <span>otter<em>linux</em></span>
+        </a>
+        <p>A small, calm Linux that grows on you. Built on Debian stable, made in the open, and quiet by default.</p>
+        <p style="margin-top:.9rem"><span class="pill"><span class="dot"></span> No telemetry, ever</span></p>
+      </div>
+      <div>
+        <h4>Product</h4>
+        <ul>
+          <li><a href="features.html">Why Otter</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Project</h4>
+        <ul>
+          <li><a href="plan.html">The distro plan</a></li>
+          <li><a href="about.html">About &amp; principles</a></li>
+          <li><a href="roadmap.html#help">Get involved</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Elsewhere</h4>
+        <ul>
+          <li><a href="https://github.com/otterlinux">GitHub</a></li>
+          <li><a href="https://github.com/otterlinux/otter/discussions">Discussions</a></li>
+          <li><a href="plan.html#open">Open decisions</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <p>&copy; <span data-year>2026</span> the Otter project. Independent and not affiliated with Debian.</p>
+      <p class="calm">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.5-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 12c0 4.5-7 9-7 9Z"/></svg>
+        Built slowly, in public.
+      </p>
+    </div>
+  </div>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
