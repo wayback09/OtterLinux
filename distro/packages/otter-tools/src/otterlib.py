@@ -76,6 +76,7 @@ def run(
     capture: bool = False,
     env: Mapping[str, str] | None = None,
     input_text: str | None = None,
+    timeout: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run an external command with consistent error handling.
 
@@ -102,6 +103,16 @@ def run(
             capture_output=capture,
             env=run_env,
             input=input_text,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        if check:
+            raise OtterError(f"{cmd_list[0]} timed out", code=EXIT_PREREQ) from exc
+        return subprocess.CompletedProcess(
+            cmd_list,
+            124,
+            "" if capture else None,
+            f"{cmd_list[0]} timed out" if capture else None,
         )
     except FileNotFoundError as exc:
         if check:
@@ -326,3 +337,15 @@ def human_time(seconds: int | float) -> str:
     if not parts:
         parts.append(unit(secs, "second"))
     return ", ".join(parts[:2])
+
+
+def log_journal(tag: str, message: str, priority: str = "info") -> bool:
+    """Write a message to the systemd journal if ``logger`` is available."""
+    if not have("logger"):
+        return False
+    proc = run(
+        ["logger", "-t", tag, "-p", f"user.{priority}", message],
+        check=False,
+        capture=True,
+    )
+    return proc.returncode == 0

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -101,6 +102,12 @@ class TestRunAndSudo(unittest.TestCase):
         proc = otterlib.run(["definitely-not-a-real-otter-cmd-xyz"], check=False, capture=True)
         self.assertEqual(proc.returncode, 127)
         self.assertIn("command not found", proc.stderr)
+
+    def test_run_timeout_unchecked_returns_124(self) -> None:
+        with mock.patch("subprocess.run", side_effect=subprocess.TimeoutExpired(["sleep", "5"], 0.1)):
+            proc = otterlib.run(["sleep", "5"], check=False, capture=True, timeout=0.1)
+        self.assertEqual(proc.returncode, 124)
+        self.assertIn("timed out", proc.stderr)
 
     def test_sudo_prefixes_when_not_root(self) -> None:
         with (

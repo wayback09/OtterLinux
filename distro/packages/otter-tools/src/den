@@ -1,0 +1,615 @@
+#!/usr/bin/env python3
+"""den — unified wrapper over apt and Flatpak for Otter Linux."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import re
+import sys
+
+_HERE = Path(__file__).resolve().parent
+for _candidate in (str(_HERE), "/usr/lib/otter"):
+    if _candidate not in sys.path and (Path(_candidate) / "otterlib.py").is_file():
+        sys.path.insert(0, _candidate)
+        break
+
+import otterlib  # noqa: E402
+
+SEARCH_LIMIT = 20
+
+CORE_PACKAGES = frozenset(
+    {
+        "apt",
+        "base-files",
+        "bash",
+        "btrfs-progs",
+        "coreutils",
+        "dpkg",
+        "grub-common",
+        "grub-efi-amd64",
+        "grub-pc",
+        "init",
+        "libc6",
+        "lightdm",
+        "network-manager",
+        "otter-tools",
+        "sudo",
+        "systemd",
+        "systemd-sysv",
+        "timeshift",
+        "xfce4-session",
+    }
+)
+
+HELP_TEXT = """\
+den — install and manage software across Debian apt and Flatpak
+
+Usage:
+  den search <term>
+  den info <package> [--apt|--flatpak]
+  den add <package> [--apt|--flatpak] [--yes]
+  den remove <package> [--apt|--flatpak] [--yes]
+  den list [--apt|--flatpak]
+  den update [--yes]
+  den why <package>
+  den --version
+  den --help
+"""
+
+
+@dataclass
+class AptDetails:
+    name: str
+    version: str
+    installed: bool
+    installed_size_kb: int | None = None
+    download_size_b: int | None = None
+    section: str = ""
+    description: str = ""
+
+
+def looks_like_flatpak_id(name: str) -> bool:
+    """Return True if *name* resembles a reverse-DNS Flatpak app ID."""
+    return bool(re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2,}", name))
+
+
+def _flatpak_remotes() -> list[str]:
+    if not otterlib.have("flatpak"):
+        return []
+    proc = otterlib.run(
+        ["flatpak", "remotes", "--columns=name"],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return []
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _has_flathub() -> bool:
+    return "flathub" in _flatpak_remotes()
+
+
+def _parse_deb822_first(text: str) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    current_key: str | None = None
+    for line in text.splitlines():
+        if not line.strip():
+            if fields:
+                break
+            continue
+        if line[0].isspace() and current_key:
+            fields[current_key] = fields[current_key] + "\n" + line.strip()
+        elif ":" in line:
+            key, val = line.split(":", 1)
+            current_key = key.strip()
+            fields[current_key] = val.strip()
+    return fields
+
+
+def _apt_installed(pkg: str) -> bool:
+    if not otterlib.have("dpkg-query"):
+        return False
+    proc = otterlib.run(
+        ["dpkg-query", "-W", "-f=${db:Status-Abbrev}\n", pkg],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    return proc.returncode == 0 and (proc.stdout or "").strip().startswith("ii")
+
+
+def _apt_details(pkg: str) -> AptDetails | None:
+    if not otterlib.have("apt-cache"):
+        return None
+    proc = otterlib.run(
+        ["apt-cache", "show", pkg],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    if proc.returncode != 0 or not proc.stdout or not proc.stdout.strip():
+        return None
+    fields = _parse_deb822_first(proc.stdout)
+    if not fields.get("Package"):
+        return None
+
+    inst_kb = int(fields["Installed-Size"]) if fields.get("Installed-Size", "").isdigit() else None
+    dl_b = int(fields["Size"]) if fields.get("Size", "").isdigit() else None
+    desc = fields.get("Description", fields.get("Description-en", "")).splitlines()[0].strip()
+    return AptDetails(
+        name=fields["Package"],
+        version=fields.get("Version", "unknown"),
+        installed=_apt_installed(pkg),
+        installed_size_kb=inst_kb,
+        download_size_b=dl_b,
+        section=fields.get("Section", ""),
+        description=desc,
+    )
+
+
+def _flatpak_installed(app_id: str) -> bool:
+    if not otterlib.have("flatpak"):
+        return False
+    proc = otterlib.run(
+        ["flatpak", "info", app_id],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    return proc.returncode == 0
+
+
+def _flatpak_remote_info(app_id: str) -> dict[str, str] | None:
+    if not _has_flathub():
+        return None
+    proc = otterlib.run(
+        ["flatpak", "remote-info", "flathub", app_id],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return None
+    info: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            info[k.strip()] = v.strip()
+    return info or {"ID": app_id}
+
+
+def _check_apt_lock() -> None:
+    holder = otterlib.apt_lock_holder()
+    if holder:
+        otterlib.fail(
+            f"apt lock is currently held by {holder}; wait for it to finish and try again.",
+            otterlib.EXIT_ERROR,
+        )
+
+
+def _parse_source_and_yes(
+    args: list[str],
+    allow_source: bool = True,
+    allow_yes: bool = True,
+) -> tuple[str, bool, list[str]]:
+    source = "auto"
+    yes = False
+    pos: list[str] = []
+    for arg in args:
+        if allow_source and arg == "--apt":
+            if source == "flatpak":
+                otterlib.fail("cannot combine --apt and --flatpak", otterlib.EXIT_USAGE)
+            source = "apt"
+        elif allow_source and arg == "--flatpak":
+            if source == "apt":
+                otterlib.fail("cannot combine --apt and --flatpak", otterlib.EXIT_USAGE)
+            source = "flatpak"
+        elif allow_yes and arg in ("-y", "--yes"):
+            yes = True
+        elif arg in ("-h", "--help"):
+            print(HELP_TEXT, end="")
+            raise SystemExit(otterlib.EXIT_OK)
+        elif arg.startswith("-"):
+            otterlib.fail(f"unknown option: {arg}", otterlib.EXIT_USAGE)
+        else:
+            pos.append(arg)
+    return source, yes, pos
+
+
+def cmd_search(args: list[str]) -> int:
+    _source, _yes, pos = _parse_source_and_yes(args, allow_source=False, allow_yes=False)
+    if not pos:
+        otterlib.fail("usage: den search <term>", otterlib.EXIT_USAGE)
+    term = " ".join(pos)
+
+    if not otterlib.have("apt-cache"):
+        otterlib.fail("apt-cache is required", otterlib.EXIT_PREREQ)
+
+    apt_proc = otterlib.run(
+        ["apt-cache", "search", term],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    apt_lines = [line for line in (apt_proc.stdout or "").splitlines() if line.strip()]
+    apt_more = len(apt_lines) > SEARCH_LIMIT
+    apt_shown = apt_lines[:SEARCH_LIMIT]
+
+    print("debian")
+    if apt_shown:
+        for line in apt_shown:
+            if " - " in line:
+                name, desc = line.split(" - ", 1)
+                print(f"  {name:<24} {desc}")
+            else:
+                print(f"  {line}")
+        if apt_more:
+            print(f"  ... {len(apt_lines) - SEARCH_LIMIT} more matches; refine your search.")
+    else:
+        print("  (no Debian matches)")
+
+    if _has_flathub():
+        fp_proc = otterlib.run(
+            ["flatpak", "search", "--columns=application,name,description", term],
+            check=False,
+            capture=True,
+            env={"LC_ALL": "C"},
+            timeout=8.0,
+        )
+        fp_lines = [
+            line
+            for line in (fp_proc.stdout or "").splitlines()
+            if line.strip() and "No matches found" not in line
+        ]
+        fp_more = len(fp_lines) > SEARCH_LIMIT
+        fp_shown = fp_lines[:SEARCH_LIMIT]
+        print("\nflathub")
+        if fp_proc.returncode == 124:
+            print("  (Flathub search timed out — offline?)")
+        elif fp_shown:
+            for line in fp_shown:
+                cols = line.split("\t")
+                if len(cols) >= 3:
+                    print(f"  {cols[0]:<28} {cols[2] or cols[1]}")
+                elif len(cols) == 2:
+                    print(f"  {cols[0]:<28} {cols[1]}")
+                else:
+                    print(f"  {line}")
+            if fp_more:
+                print(f"  ... {len(fp_lines) - SEARCH_LIMIT} more matches; refine your search.")
+        else:
+            print("  (no Flathub matches)")
+
+    return otterlib.EXIT_OK
+
+
+def cmd_info(args: list[str]) -> int:
+    source, _yes, pos = _parse_source_and_yes(args, allow_source=True, allow_yes=False)
+    if len(pos) != 1:
+        otterlib.fail("usage: den info <package> [--apt|--flatpak]", otterlib.EXIT_USAGE)
+    pkg = pos[0]
+
+    if source == "apt" and looks_like_flatpak_id(pkg):
+        otterlib.fail(f"'{pkg}' looks like a Flatpak app ID, not a Debian package", otterlib.EXIT_USAGE)
+
+    if source in ("auto", "apt"):
+        details = _apt_details(pkg)
+        if details is not None:
+            print("  source       debian")
+            print(f"  package      {details.name} {details.version}")
+            print(f"  installed    {'yes' if details.installed else 'no'}")
+            if details.section:
+                print(f"  section      {details.section}")
+            if details.download_size_b is not None:
+                print(f"  download     {otterlib.human_size(details.download_size_b)}")
+            if details.installed_size_kb is not None:
+                print(f"  size         {otterlib.human_size(details.installed_size_kb * 1024)}")
+            if details.description:
+                print(f"  summary      {details.description}")
+            return otterlib.EXIT_OK
+        if source == "apt":
+            otterlib.fail(f"no Debian package '{pkg}' found", otterlib.EXIT_ERROR)
+
+    if otterlib.have("flatpak"):
+        info = _flatpak_remote_info(pkg)
+        if info is None and _flatpak_installed(pkg):
+            proc = otterlib.run(["flatpak", "info", pkg], check=False, capture=True, env={"LC_ALL": "C"})
+            if proc.returncode == 0 and proc.stdout:
+                print(proc.stdout.rstrip())
+                return otterlib.EXIT_OK
+        if info is not None:
+            print("  source       flathub")
+            print(f"  application  {info.get('ID', pkg)}")
+            if info.get("Version"):
+                print(f"  version      {info['Version']}")
+            if info.get("Download"):
+                print(f"  download     {info['Download']}")
+            if info.get("Installed"):
+                print(f"  installed    {info['Installed']}")
+            return otterlib.EXIT_OK
+
+    otterlib.fail(f"no package information found for '{pkg}'", otterlib.EXIT_ERROR)
+    return otterlib.EXIT_ERROR
+
+
+def cmd_add(args: list[str]) -> int:
+    source, yes, pos = _parse_source_and_yes(args, allow_source=True, allow_yes=True)
+    if len(pos) != 1:
+        otterlib.fail("usage: den add <package> [--apt|--flatpak] [--yes]", otterlib.EXIT_USAGE)
+    pkg = pos[0]
+
+    if source == "apt" and looks_like_flatpak_id(pkg):
+        otterlib.fail(
+            f"'{pkg}' looks like a Flatpak app ID; try 'den add --flatpak {pkg}'",
+            otterlib.EXIT_USAGE,
+        )
+
+    if source in ("auto", "apt"):
+        details = _apt_details(pkg)
+        if details is not None:
+            if details.installed:
+                print(f"'{pkg}' is already installed. Run 'den update' to refresh package lists.")
+                return otterlib.EXIT_OK
+
+            _check_apt_lock()
+            print("  source   debian")
+            print(f"  package  {details.name} {details.version}")
+            size_bits: list[str] = []
+            if details.download_size_b is not None:
+                size_bits.append(f"{otterlib.human_size(details.download_size_b)} download")
+            if details.installed_size_kb is not None:
+                size_bits.append(f"{otterlib.human_size(details.installed_size_kb * 1024)} installed")
+            if size_bits:
+                print(f"  size     {', '.join(size_bits)}")
+
+            if not otterlib.confirm("  install?", default=True, yes=yes):
+                return otterlib.EXIT_CANCELLED
+
+            otterlib.sudo(["apt-get", "install", "-y", pkg], check=True)
+            otterlib.log_journal("den", f"installed debian package {pkg} ({details.version})")
+            print(f"  done. Installed '{pkg}'.")
+            return otterlib.EXIT_OK
+
+        if source == "apt":
+            otterlib.fail(f"no Debian package '{pkg}' found", otterlib.EXIT_ERROR)
+
+    if not otterlib.have("flatpak"):
+        otterlib.fail("flatpak is not installed", otterlib.EXIT_PREREQ)
+    if not _has_flathub():
+        otterlib.fail(
+            f"'{pkg}' was not found in Debian and the Flathub remote is not configured",
+            otterlib.EXIT_PREREQ,
+        )
+
+    if _flatpak_installed(pkg):
+        print(f"'{pkg}' is already installed as a Flatpak. Run 'den update' to update apps.")
+        return otterlib.EXIT_OK
+
+    if source == "auto":
+        print(f"  no Debian package '{pkg}'; checking Flathub...")
+
+    info = _flatpak_remote_info(pkg)
+    if info is None:
+        otterlib.fail(f"nothing found for '{pkg}' in Debian or Flathub", otterlib.EXIT_ERROR)
+
+    print("  source   flathub")
+    print(f"  app      {info.get('ID', pkg)}")
+    if info.get("Version"):
+        print(f"  version  {info['Version']}")
+    if not otterlib.confirm("  install from Flathub?", default=True, yes=yes):
+        return otterlib.EXIT_CANCELLED
+
+    otterlib.sudo(["flatpak", "install", "-y", "flathub", pkg], check=True)
+    otterlib.log_journal("den", f"installed flatpak {pkg}")
+    print(f"  done. Installed '{pkg}'.")
+    return otterlib.EXIT_OK
+
+
+def _is_core_package(pkg: str) -> bool:
+    return pkg in CORE_PACKAGES or pkg.startswith("linux-image-")
+
+
+def _simulate_apt_remove(pkg: str) -> list[str]:
+    proc = otterlib.run(
+        ["apt-get", "-s", "remove", pkg],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return [pkg]
+    removed: list[str] = []
+    for line in proc.stdout.splitlines():
+        if line.startswith("Remv "):
+            parts = line.split()
+            if len(parts) >= 2:
+                removed.append(parts[1])
+    return removed or [pkg]
+
+
+def cmd_remove(args: list[str]) -> int:
+    source, yes, pos = _parse_source_and_yes(args, allow_source=True, allow_yes=True)
+    if len(pos) != 1:
+        otterlib.fail("usage: den remove <package> [--apt|--flatpak] [--yes]", otterlib.EXIT_USAGE)
+    pkg = pos[0]
+
+    if source == "apt" and looks_like_flatpak_id(pkg):
+        otterlib.fail(f"'{pkg}' looks like a Flatpak app ID; try 'den remove --flatpak {pkg}'", otterlib.EXIT_USAGE)
+
+    if source in ("auto", "apt") and _apt_installed(pkg):
+        _check_apt_lock()
+        to_remove = _simulate_apt_remove(pkg)
+        core_hits = [p for p in to_remove if _is_core_package(p)]
+        if core_hits:
+            otterlib.fail(
+                f"refusing to remove '{pkg}': it would remove core component(s): {', '.join(core_hits)}",
+                otterlib.EXIT_ERROR,
+            )
+
+        extra = [p for p in to_remove if p != pkg]
+        if extra:
+            print(f"  removing '{pkg}' will also remove: {', '.join(extra)}")
+        else:
+            print(f"  will remove Debian package: {pkg}")
+
+        if not otterlib.confirm("  remove?", default=False, yes=yes):
+            return otterlib.EXIT_CANCELLED
+
+        otterlib.sudo(["apt-get", "remove", "-y", pkg], check=True)
+        otterlib.log_journal("den", f"removed debian package {pkg}")
+        print(f"  done. Removed '{pkg}'.")
+        return otterlib.EXIT_OK
+
+    if source == "apt":
+        otterlib.fail(f"Debian package '{pkg}' is not installed", otterlib.EXIT_ERROR)
+
+    if otterlib.have("flatpak") and _flatpak_installed(pkg):
+        print(f"  will remove Flatpak: {pkg}")
+        if not otterlib.confirm("  remove?", default=False, yes=yes):
+            return otterlib.EXIT_CANCELLED
+        otterlib.sudo(["flatpak", "uninstall", "-y", pkg], check=True)
+        otterlib.log_journal("den", f"removed flatpak {pkg}")
+        print(f"  done. Removed '{pkg}'.")
+        return otterlib.EXIT_OK
+
+    otterlib.fail(f"'{pkg}' is not installed", otterlib.EXIT_ERROR)
+    return otterlib.EXIT_ERROR
+
+
+def cmd_list(args: list[str]) -> int:
+    source, _yes, pos = _parse_source_and_yes(args, allow_source=True, allow_yes=False)
+    if pos:
+        otterlib.fail(f"unexpected argument for list: {pos[0]}", otterlib.EXIT_USAGE)
+
+    if source in ("auto", "apt"):
+        if not otterlib.have("apt-mark"):
+            otterlib.fail("apt-mark is required", otterlib.EXIT_PREREQ)
+        proc = otterlib.run(["apt-mark", "showmanual"], check=False, capture=True)
+        pkgs = sorted(line.strip() for line in (proc.stdout or "").splitlines() if line.strip())
+        print(f"debian (manual: {len(pkgs)})")
+        for pkg in pkgs:
+            print(f"  {pkg}")
+
+    if source in ("auto", "flatpak"):
+        if not otterlib.have("flatpak"):
+            if source == "flatpak":
+                otterlib.fail("flatpak is not installed", otterlib.EXIT_PREREQ)
+            return otterlib.EXIT_OK
+
+        proc = otterlib.run(
+            ["flatpak", "list", "--app", "--columns=application,name,version"],
+            check=False,
+            capture=True,
+            env={"LC_ALL": "C"},
+        )
+        apps = [line for line in (proc.stdout or "").splitlines() if line.strip()]
+        if source == "auto":
+            print()
+        print(f"flatpak ({len(apps)})")
+        if apps:
+            for line in apps:
+                cols = line.split("\t")
+                app_id = cols[0]
+                name = cols[1] if len(cols) > 1 else ""
+                ver = cols[2] if len(cols) > 2 else ""
+                print(f"  {app_id:<30} {name} {ver}".rstrip())
+        else:
+            print("  (none)")
+
+    return otterlib.EXIT_OK
+
+
+def cmd_update(args: list[str]) -> int:
+    _source, yes, pos = _parse_source_and_yes(args, allow_source=False, allow_yes=True)
+    if pos:
+        otterlib.fail(f"unexpected argument for update: {pos[0]}", otterlib.EXIT_USAGE)
+
+    _check_apt_lock()
+    print("  refreshing Debian package lists (system upgrades use 'current')...")
+    otterlib.sudo(["apt-get", "update"], check=True)
+    otterlib.log_journal("den", "refreshed apt package lists")
+
+    if _has_flathub():
+        if otterlib.confirm("  update installed Flatpak apps?", default=True, yes=yes):
+            otterlib.sudo(["flatpak", "update", "-y"], check=True)
+            otterlib.log_journal("den", "updated flatpak apps")
+        else:
+            print("  skipped Flatpak updates.")
+
+    print("  done. Run 'current' to upgrade system packages safely.")
+    return otterlib.EXIT_OK
+
+
+def cmd_why(args: list[str]) -> int:
+    _source, _yes, pos = _parse_source_and_yes(args, allow_source=False, allow_yes=False)
+    if len(pos) != 1:
+        otterlib.fail("usage: den why <package>", otterlib.EXIT_USAGE)
+    pkg = pos[0]
+
+    if _apt_installed(pkg):
+        manual_proc = otterlib.run(["apt-mark", "showmanual", pkg], check=False, capture=True)
+        is_manual = bool((manual_proc.stdout or "").strip())
+        reason = "manually installed" if is_manual else "installed automatically as a dependency"
+        print(f"  {pkg}: {reason}")
+
+        rdep_proc = otterlib.run(
+            ["apt-cache", "rdepends", "--installed", pkg],
+            check=False,
+            capture=True,
+            env={"LC_ALL": "C"},
+        )
+        rdeps: list[str] = []
+        for line in (rdep_proc.stdout or "").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped == pkg or stripped.endswith(":"):
+                continue
+            rdeps.append(stripped.lstrip("| "))
+        if rdeps:
+            print(f"  required by: {', '.join(sorted(set(rdeps)))}")
+        else:
+            print("  required by: nothing installed")
+        return otterlib.EXIT_OK
+
+    if otterlib.have("flatpak") and _flatpak_installed(pkg):
+        print(f"  {pkg}: installed as a Flatpak application")
+        return otterlib.EXIT_OK
+
+    otterlib.fail(f"'{pkg}' is not installed", otterlib.EXIT_ERROR)
+    return otterlib.EXIT_ERROR
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(HELP_TEXT, end="")
+        return otterlib.EXIT_OK
+    if args[0] == "--version":
+        print(f"{otterlib.PACKAGE_NAME} {otterlib.VERSION}")
+        return otterlib.EXIT_OK
+
+    sub = args[0]
+    rest = args[1:]
+    handlers = {
+        "search": cmd_search,
+        "info": cmd_info,
+        "add": cmd_add,
+        "remove": cmd_remove,
+        "list": cmd_list,
+        "update": cmd_update,
+        "why": cmd_why,
+    }
+    handler = handlers.get(sub)
+    if handler is None:
+        otterlib.fail(f"unknown command '{sub}' (try 'den --help')", otterlib.EXIT_USAGE)
+        return otterlib.EXIT_USAGE
+    return handler(rest)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except otterlib.OtterError as exc:
+        otterlib.fail(exc.message, exc.code)

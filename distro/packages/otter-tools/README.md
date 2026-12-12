@@ -12,10 +12,11 @@ CLI and packaging specification.
 Implemented:
 - `src/otterlib.py` — shared helpers, config I/O, exit codes, command runner
 - `src/otter` — system summary, `doctor`, `logs`, `about`
+- `src/den` — unified `apt` + Flatpak software management
 - `tests/` — `unittest` suite (standard library only)
 
 Planned:
-- `den`, `current`, `paw`, `riffle`
+- `current`, `paw`, `riffle`
 - Section-1 man pages, bash completions, and `debian/` packaging metadata
 
 ## Running from the repository
