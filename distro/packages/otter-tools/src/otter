@@ -1,0 +1,783 @@
+#!/usr/bin/env python3
+"""otter — system information, health checks, and logs for Otter Linux."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+from typing import Callable, Iterable
+
+# Support running directly from the source tree or installed in /usr/bin + /usr/lib/otter.
+_HERE = Path(__file__).resolve().parent
+for _candidate in (str(_HERE), "/usr/lib/otter"):
+    if _candidate not in sys.path and (Path(_candidate) / "otterlib.py").is_file():
+        sys.path.insert(0, _candidate)
+        break
+
+import otterlib  # noqa: E402
+
+SOURCE_URL = "https://github.com/wayback09/OtterLinux"
+
+HELP_TEXT = """\
+otter — a small, calm Linux
+
+Usage:
+  otter                         Show a short system summary
+  otter doctor [--verbose]      Check boot, snapshots, disk, units, security
+  otter logs [--boot [N]] [--lines N]
+                                Show recent system errors
+  otter about                   Version, licence, and credits
+  otter --version               Show otter-tools version
+  otter --help                  Show this help message
+"""
+
+
+@dataclass
+class CheckResult:
+    """Result of a single ``otter doctor`` diagnostic check."""
+
+    name: str
+    status: str  # "ok", "info", "warn", "fail"
+    message: str
+    detail: str = ""
+    suggestion: str = ""
+
+
+def _read_uptime_seconds() -> float | None:
+    try:
+        raw = Path("/proc/uptime").read_text(encoding="utf-8").split()[0]
+        return float(raw)
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def _read_memory_usage() -> tuple[int, int] | None:
+    """Return (used_bytes, total_bytes) from /proc/meminfo, or None."""
+    try:
+        lines = Path("/proc/meminfo").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+
+    info: dict[str, int] = {}
+    for line in lines:
+        if ":" not in line:
+            continue
+        key, rest = line.split(":", 1)
+        parts = rest.strip().split()
+        if parts and parts[0].isdigit():
+            info[key] = int(parts[0]) * 1024
+
+    total = info.get("MemTotal")
+    if total is None:
+        return None
+    avail = info.get("MemAvailable")
+    if avail is None:
+        avail = info.get("MemFree", 0) + info.get("Buffers", 0) + info.get("Cached", 0)
+    used = max(0, total - avail)
+    return used, total
+
+
+def _desktop_label() -> str:
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION") or ""
+    if "xfce" in desktop.lower() and otterlib.have("xfce4-session"):
+        proc = otterlib.run(["xfce4-session", "--version"], check=False, capture=True)
+        if proc.returncode == 0 and proc.stdout:
+            m = re.search(r"xfce4-session\s+(\d+\.\d+)", proc.stdout)
+            if m:
+                return f"Xfce {m.group(1)}"
+    return desktop or "TTY"
+
+
+def _package_count() -> int | None:
+    if not otterlib.have("dpkg-query"):
+        return None
+    proc = otterlib.run(
+        ["dpkg-query", "-W", "-f=${db:Status-Abbrev}\n"],
+        check=False,
+        capture=True,
+    )
+    if proc.returncode != 0 or proc.stdout is None:
+        return None
+    return sum(1 for line in proc.stdout.splitlines() if line.startswith("ii"))
+
+
+def _flatpak_count() -> int | None:
+    if not otterlib.have("flatpak"):
+        return None
+    proc = otterlib.run(
+        ["flatpak", "list", "--app", "--columns=application"],
+        check=False,
+        capture=True,
+    )
+    if proc.returncode != 0 or proc.stdout is None:
+        return None
+    return sum(1 for line in proc.stdout.splitlines() if line.strip())
+
+
+def _snapshot_count() -> int | None:
+    if not (otterlib.have("timeshift") and otterlib.is_root()):
+        return None
+    proc = otterlib.run(["timeshift", "--list"], check=False, capture=True)
+    if proc.returncode != 0 or not proc.stdout:
+        return None
+    count = 0
+    for line in proc.stdout.splitlines():
+        if re.match(r"^\s*\d+\s+>\s+", line):
+            count += 1
+    return count
+
+
+def _cached_update_counts() -> tuple[int, int] | None:
+    """Return (security_count, feature_count) from cached apt lists, or None."""
+    lists_dir = Path("/var/lib/apt/lists")
+    if not (otterlib.have("apt") and lists_dir.is_dir()):
+        return None
+    has_lists = any(p.name.endswith("_Packages") for p in lists_dir.iterdir() if p.is_file())
+    if not has_lists:
+        return None
+
+    proc = otterlib.run(
+        ["apt", "list", "--upgradable"],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    if proc.returncode != 0 or proc.stdout is None:
+        return None
+
+    sec = 0
+    other = 0
+    for line in proc.stdout.splitlines():
+        if "[upgradable from:" not in line or "/" not in line:
+            continue
+        suites = line.split(None, 1)[0].split("/", 1)[1].lower()
+        if "-security" in suites or "security" in suites.split(","):
+            sec += 1
+        else:
+            other += 1
+    return sec, other
+
+
+def format_summary(
+    os_name: str,
+    desktop: str,
+    kernel: str,
+    arch: str,
+    uptime_secs: float | None,
+    mem: tuple[int, int] | None,
+    pkg_count: int | None,
+    flatpak_count: int | None,
+    snapshots: int | None,
+    updates: tuple[int, int] | None,
+) -> str:
+    """Format the ``otter`` summary banner."""
+    up_text = f"up {otterlib.human_time(uptime_secs)}" if uptime_secs is not None else "up unknown"
+    mem_text = (
+        f"{otterlib.human_size(mem[0])} / {otterlib.human_size(mem[1])}"
+        if mem is not None
+        else "memory unknown"
+    )
+
+    detail_parts: list[str] = [os_name]
+    if pkg_count is not None:
+        detail_parts.append(f"{pkg_count:,} packages")
+    if flatpak_count is not None:
+        label = "Flatpak" if flatpak_count == 1 else "Flatpaks"
+        detail_parts.append(f"{flatpak_count} {label}")
+
+    lines = [
+        "      ___",
+        f"     /o o\\    {os_name}",
+        f"    (  ^  )   {desktop} · Linux {kernel} · {arch}",
+        f"     \\___/    {up_text} · {mem_text}",
+        f"              {' · '.join(detail_parts)}",
+    ]
+
+    extra_parts: list[str] = []
+    if snapshots is not None:
+        extra_parts.append(f"snapshots: {snapshots}")
+    if updates is not None:
+        sec, feat = updates
+        if sec or feat:
+            extra_parts.append(f"updates: {sec} security, {feat} feature")
+        else:
+            extra_parts.append("updates: up to date")
+    if extra_parts:
+        lines.append(f"              {' · '.join(extra_parts)}")
+
+    return "\n".join(lines)
+
+
+def cmd_summary() -> int:
+    os_info = otterlib.read_config("/etc/os-release")
+    os_name = os_info.get("PRETTY_NAME") or "Debian GNU/Linux"
+    uname = os.uname()
+    text = format_summary(
+        os_name=os_name,
+        desktop=_desktop_label(),
+        kernel=uname.release,
+        arch=uname.machine,
+        uptime_secs=_read_uptime_seconds(),
+        mem=_read_memory_usage(),
+        pkg_count=_package_count(),
+        flatpak_count=_flatpak_count(),
+        snapshots=_snapshot_count(),
+        updates=_cached_update_counts(),
+    )
+    print(text)
+    return otterlib.EXIT_OK
+
+
+def _check_bootloader() -> CheckResult:
+    grub_cfg = Path("/boot/grub/grub.cfg")
+    efi_grub = Path("/boot/efi/EFI")
+    if grub_cfg.is_file():
+        return CheckResult("Bootloader", "ok", "GRUB config present", str(grub_cfg))
+    if efi_grub.is_dir() and any(efi_grub.iterdir()):
+        return CheckResult("Bootloader", "ok", "EFI bootloader present", str(efi_grub))
+    if otterlib.have("bootctl"):
+        proc = otterlib.run(["bootctl", "is-installed"], check=False, capture=True)
+        if proc.returncode == 0:
+            return CheckResult("Bootloader", "ok", "systemd-boot installed", proc.stdout.strip())
+    return CheckResult(
+        "Bootloader",
+        "warn",
+        "No GRUB config; reinstall the bootloader",
+        "Checked /boot/grub/grub.cfg and /boot/efi/EFI",
+        suggestion="Check /boot/grub/grub.cfg before rebooting.",
+    )
+
+
+def _check_secure_boot() -> CheckResult:
+    if not Path("/sys/firmware/efi").exists():
+        return CheckResult("Secure Boot", "info", "Off (legacy BIOS boot)")
+
+    if otterlib.have("mokutil"):
+        proc = otterlib.run(["mokutil", "--sb-state"], check=False, capture=True)
+        out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+        if proc.returncode == 0:
+            lower = out.lower()
+            if "enabled" in lower:
+                return CheckResult(
+                    "Secure Boot",
+                    "warn",
+                    "On: Otter 1.0 does not support Secure Boot",
+                    out,
+                    suggestion="Disable Secure Boot in firmware settings if unsigned modules fail to load.",
+                )
+            if "disabled" in lower:
+                return CheckResult("Secure Boot", "ok", "Off", out)
+
+    efivars = Path("/sys/firmware/efi/efivars")
+    if efivars.is_dir():
+        for entry in efivars.glob("SecureBoot-*"):
+            try:
+                data = entry.read_bytes()
+            except OSError:
+                break
+            if len(data) >= 5:
+                enabled = data[4] == 1
+                if enabled:
+                    return CheckResult(
+                        "Secure Boot",
+                        "warn",
+                        "On: Otter 1.0 does not support Secure Boot",
+                        str(entry),
+                        suggestion="Disable Secure Boot in firmware settings if needed.",
+                    )
+                return CheckResult("Secure Boot", "ok", "Off", str(entry))
+
+    return CheckResult("Secure Boot", "info", "Status unavailable (install mokutil to inspect)")
+
+
+def _root_fstype() -> str:
+    if otterlib.have("findmnt"):
+        proc = otterlib.run(["findmnt", "-no", "FSTYPE", "/"], check=False, capture=True)
+        if proc.returncode == 0 and proc.stdout and proc.stdout.strip():
+            return proc.stdout.strip()
+    try:
+        for line in Path("/proc/mounts").read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[1] == "/":
+                return parts[2]
+    except OSError:
+        pass
+    return "unknown"
+
+
+def _check_snapshots() -> CheckResult:
+    fstype = _root_fstype()
+    has_timeshift = otterlib.have("timeshift")
+    if fstype != "btrfs" or not has_timeshift:
+        detail = f"root={fstype}, timeshift={'present' if has_timeshift else 'missing'}"
+        return CheckResult(
+            "Snapshots",
+            "warn",
+            "Not Btrfs / Timeshift unavailable",
+            detail,
+            suggestion="Install and configure Timeshift on a Btrfs root for rollback support.",
+        )
+
+    if otterlib.is_root():
+        proc = otterlib.run(["timeshift", "--list"], check=False, capture=True)
+        if proc.returncode != 0:
+            return CheckResult(
+                "Snapshots",
+                "warn",
+                "Timeshift did not answer cleanly",
+                (proc.stderr or proc.stdout or "").strip(),
+                suggestion="Run 'sudo timeshift --list' to inspect Timeshift configuration.",
+            )
+        return CheckResult("Snapshots", "ok", "Btrfs + Timeshift ready", proc.stdout.strip())
+
+    return CheckResult(
+        "Snapshots",
+        "ok",
+        "Btrfs root and Timeshift installed (run as root to query snapshots)",
+        f"root={fstype}",
+    )
+
+
+def _check_disk() -> CheckResult:
+    usage = shutil.disk_usage("/")
+    pct = (usage.used / usage.total * 100.0) if usage.total else 0.0
+    detail = f"{otterlib.human_size(usage.used)} used of {otterlib.human_size(usage.total)} ({otterlib.human_size(usage.free)} free)"
+    if pct > 90.0:
+        return CheckResult(
+            "Disk",
+            "fail",
+            f"{pct:.0f}% used on / (> 90%)",
+            detail,
+            suggestion="Free disk space on / (check old snapshots, caches, or logs).",
+        )
+    if pct >= 80.0:
+        return CheckResult(
+            "Disk",
+            "warn",
+            f"{pct:.0f}% used on / (80–90%)",
+            detail,
+            suggestion="Disk space is getting tight; consider clearing caches or old files.",
+        )
+    return CheckResult("Disk", "ok", f"{pct:.0f}% used on /", detail)
+
+
+def _systemd_active() -> bool:
+    return Path("/run/systemd/system").is_dir() and otterlib.have("systemctl")
+
+
+def _check_failed_units() -> CheckResult:
+    if not _systemd_active():
+        return CheckResult("Failed units", "info", "systemd is not active on this boot")
+
+    proc = otterlib.run(
+        ["systemctl", "--failed", "--no-legend", "--plain"],
+        check=False,
+        capture=True,
+    )
+    if proc.returncode != 0:
+        return CheckResult("Failed units", "warn", "Could not query systemd", (proc.stderr or "").strip())
+
+    units = [line.split()[0] for line in (proc.stdout or "").splitlines() if line.strip()]
+    if not units:
+        return CheckResult("Failed units", "ok", "none")
+
+    shown = ", ".join(units[:5])
+    if len(units) > 5:
+        shown = f"{shown} (+{len(units) - 5} more)"
+    return CheckResult(
+        "Failed units",
+        "fail",
+        shown,
+        (proc.stdout or "").strip(),
+        suggestion=f"Inspect failed service with: systemctl status {units[0]}",
+    )
+
+
+def _check_firmware() -> CheckResult:
+    if not otterlib.have("fwupdmgr"):
+        return CheckResult("Firmware", "info", "fwupd not installed")
+
+    proc = otterlib.run(
+        ["fwupdmgr", "get-updates", "--no-unattended"],
+        check=False,
+        capture=True,
+        env={"LC_ALL": "C"},
+    )
+    out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
+    if proc.returncode == 0:
+        return CheckResult(
+            "Firmware",
+            "warn",
+            "Firmware updates available",
+            out,
+            suggestion="Run 'fwupdmgr update' when plugged into AC power.",
+        )
+    if proc.returncode == 2 or "no updates available" in out.lower() or "no updatable devices" in out.lower():
+        return CheckResult("Firmware", "ok", "No firmware updates", out)
+    return CheckResult("Firmware", "info", "Firmware status unavailable", out)
+
+
+def _check_apparmor() -> CheckResult:
+    param = Path("/sys/module/apparmor/parameters/enabled")
+    if param.is_file():
+        val = param.read_text(encoding="utf-8", errors="replace").strip()
+        if val == "Y":
+            return CheckResult("AppArmor", "ok", "Enabled", f"{param}={val}")
+        return CheckResult(
+            "AppArmor",
+            "warn",
+            "Disabled",
+            f"{param}={val}",
+            suggestion="Enable AppArmor in kernel boot parameters (apparmor=1 security=apparmor).",
+        )
+    if otterlib.have("aa-enabled"):
+        proc = otterlib.run(["aa-enabled"], check=False, capture=True)
+        out = (proc.stdout or proc.stderr or "").strip()
+        if proc.returncode == 0:
+            return CheckResult("AppArmor", "ok", "Enabled", out)
+        return CheckResult(
+            "AppArmor",
+            "warn",
+            "Disabled",
+            out,
+            suggestion="Enable AppArmor service and kernel support.",
+        )
+    return CheckResult("AppArmor", "warn", "Disabled or unavailable")
+
+
+def _check_firewall() -> CheckResult:
+    if otterlib.have("nft"):
+        proc = otterlib.run(["nft", "list", "ruleset"], check=False, capture=True)
+        if proc.returncode == 0:
+            rules = (proc.stdout or "").strip()
+            if rules:
+                return CheckResult("Firewall", "ok", "nftables ruleset loaded", f"{len(rules.splitlines())} lines")
+            return CheckResult(
+                "Firewall",
+                "warn",
+                "nftables ruleset is empty",
+                suggestion="Configure and enable /etc/nftables.conf.",
+            )
+
+    if _systemd_active():
+        for svc in ("nftables", "ufw", "firewalld"):
+            proc = otterlib.run(["systemctl", "is-active", svc], check=False, capture=True)
+            if proc.returncode == 0:
+                return CheckResult("Firewall", "ok", f"{svc} service active")
+
+    if Path("/proc/net/nf_tables").is_file():
+        return CheckResult("Firewall", "info", "nf_tables loaded (run as root to inspect ruleset)")
+
+    return CheckResult(
+        "Firewall",
+        "warn",
+        "Inactive",
+        suggestion="Enable nftables (sudo systemctl enable --now nftables).",
+    )
+
+
+def _check_time_sync() -> CheckResult:
+    if not (_systemd_active() and otterlib.have("timedatectl")):
+        return CheckResult("Time sync", "info", "timedatectl unavailable on this boot")
+
+    proc = otterlib.run(
+        ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+        check=False,
+        capture=True,
+    )
+    val = (proc.stdout or "").strip().lower()
+    if proc.returncode == 0 and val == "yes":
+        return CheckResult("Time sync", "ok", "Synchronized", "NTPSynchronized=yes")
+    return CheckResult(
+        "Time sync",
+        "warn",
+        "Not synchronized",
+        (proc.stderr or proc.stdout or "").strip(),
+        suggestion="Check network connectivity and systemd-timesyncd.",
+    )
+
+
+def _check_reboot() -> CheckResult:
+    marker = Path("/var/run/reboot-required")
+    if marker.exists():
+        try:
+            pkgs = Path("/var/run/reboot-required.pkgs").read_text(encoding="utf-8").strip()
+        except OSError:
+            pkgs = ""
+        return CheckResult(
+            "Reboot",
+            "warn",
+            "Reboot recommended",
+            pkgs,
+            suggestion="Reboot when convenient to finish pending updates.",
+        )
+    return CheckResult("Reboot", "ok", "Not required")
+
+
+def _parse_kernel_pkg_versions(dpkg_output: str) -> list[str]:
+    versions: list[str] = []
+    for line in dpkg_output.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 2:
+            continue
+        pkg, status = parts
+        if not status.startswith("ii"):
+            continue
+        # Match versioned kernel packages like linux-image-6.12.34-amd64, skip meta linux-image-amd64.
+        if re.match(r"^linux-image-\d", pkg):
+            versions.append(pkg.removeprefix("linux-image-"))
+    return versions
+
+
+def _check_kernel() -> CheckResult:
+    running = os.uname().release
+    if not otterlib.have("dpkg-query"):
+        return CheckResult("Kernel", "info", f"Running {running} (dpkg-query unavailable)")
+
+    proc = otterlib.run(
+        ["dpkg-query", "-W", "-f=${binary:Package}\t${db:Status-Abbrev}\n", "linux-image-*"],
+        check=False,
+        capture=True,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return CheckResult("Kernel", "info", f"Running {running}")
+
+    installed = _parse_kernel_pkg_versions(proc.stdout)
+    if not installed:
+        return CheckResult("Kernel", "info", f"Running {running} (no Debian linux-image package)")
+
+    if running in installed and len(installed) == 1:
+        return CheckResult("Kernel", "ok", f"Running {running}", f"installed: {', '.join(installed)}")
+
+    if running in installed:
+        newest = sorted(installed)[-1]
+        if newest == running:
+            return CheckResult("Kernel", "ok", f"Running {running}", f"installed: {', '.join(installed)}")
+        return CheckResult(
+            "Kernel",
+            "warn",
+            f"Running {running}; newer {newest} installed",
+            f"installed: {', '.join(installed)}",
+            suggestion="Reboot to boot into the newest installed kernel.",
+        )
+
+    return CheckResult(
+        "Kernel",
+        "warn",
+        f"Running {running}; installed: {', '.join(installed)}",
+        suggestion="Reboot if you recently upgraded or switched kernels.",
+    )
+
+
+DOCTOR_CHECKS: tuple[Callable[[], CheckResult], ...] = (
+    _check_bootloader,
+    _check_secure_boot,
+    _check_snapshots,
+    _check_disk,
+    _check_failed_units,
+    _check_firmware,
+    _check_apparmor,
+    _check_firewall,
+    _check_time_sync,
+    _check_reboot,
+    _check_kernel,
+)
+
+
+def _pick_suggestion(results: Iterable[CheckResult]) -> str:
+    for severity in ("fail", "warn"):
+        for item in results:
+            if item.status == severity and item.suggestion:
+                return item.suggestion
+    return "Everything looks calm. Nothing needs attention."
+
+
+def doctor_exit_code(results: Iterable[CheckResult]) -> int:
+    statuses = {r.status for r in results}
+    if "fail" in statuses:
+        return 2
+    if "warn" in statuses:
+        return 1
+    return 0
+
+
+def format_doctor(results: list[CheckResult], verbose: bool = False) -> str:
+    lines = ["Checking the water...", ""]
+    tags = {
+        "ok": "ok  ",
+        "info": "info",
+        "warn": "warn",
+        "fail": "fail",
+    }
+    for item in results:
+        tag = tags.get(item.status, item.status)
+        lines.append(f"  [{tag}] {item.name:<14} {item.message}")
+        if verbose and item.detail:
+            for dline in item.detail.splitlines():
+                lines.append(f"           {dline}")
+    lines.append("")
+    lines.append(f"Suggestion: {_pick_suggestion(results)}")
+    return "\n".join(lines)
+
+
+def cmd_doctor(args: list[str]) -> int:
+    verbose = False
+    for arg in args:
+        if arg in ("-v", "--verbose"):
+            verbose = True
+        elif arg in ("-h", "--help"):
+            print("Usage: otter doctor [--verbose]")
+            return otterlib.EXIT_OK
+        else:
+            otterlib.fail(f"unknown option for doctor: {arg}", otterlib.EXIT_USAGE)
+
+    results = [check() for check in DOCTOR_CHECKS]
+    print(format_doctor(results, verbose=verbose))
+    return doctor_exit_code(results)
+
+
+def parse_logs_args(args: list[str]) -> tuple[str | None, int]:
+    """Parse ``otter logs [--boot [N]] [--lines N]`` arguments."""
+    boot: str | None = None
+    lines = 60
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--boot":
+            if i + 1 < len(args) and re.fullmatch(r"-?\d+", args[i + 1]):
+                boot = args[i + 1]
+                i += 2
+            else:
+                boot = "-1"
+                i += 1
+        elif arg.startswith("--boot="):
+            val = arg.split("=", 1)[1]
+            if not re.fullmatch(r"-?\d+", val):
+                otterlib.fail(f"invalid --boot value: {val}", otterlib.EXIT_USAGE)
+            boot = val
+            i += 1
+        elif arg == "--lines":
+            if i + 1 >= len(args) or not args[i + 1].isdigit() or int(args[i + 1]) <= 0:
+                otterlib.fail("--lines requires a positive integer", otterlib.EXIT_USAGE)
+            lines = int(args[i + 1])
+            i += 2
+        elif arg.startswith("--lines="):
+            val = arg.split("=", 1)[1]
+            if not val.isdigit() or int(val) <= 0:
+                otterlib.fail("--lines requires a positive integer", otterlib.EXIT_USAGE)
+            lines = int(val)
+            i += 1
+        elif arg in ("-h", "--help"):
+            print("Usage: otter logs [--boot [N]] [--lines N]")
+            raise SystemExit(otterlib.EXIT_OK)
+        else:
+            otterlib.fail(f"unknown option for logs: {arg}", otterlib.EXIT_USAGE)
+    return boot, lines
+
+
+def cmd_logs(args: list[str]) -> int:
+    boot, lines = parse_logs_args(args)
+    if not otterlib.have("journalctl"):
+        otterlib.fail("journalctl is not available", otterlib.EXIT_PREREQ)
+
+    cmd = ["journalctl", "-b"]
+    if boot is not None:
+        cmd.append(boot)
+    cmd.extend(["-p", "err", "--no-pager", "-n", str(lines)])
+
+    proc = otterlib.run(cmd, check=False, capture=True)
+    if proc.returncode != 0:
+        detail = (proc.stderr or "").strip()
+        otterlib.fail(detail or "could not read systemd journal", otterlib.EXIT_ERROR)
+
+    output = (proc.stdout or "").strip()
+    if output:
+        print(output)
+    else:
+        print("No error-level entries found in this journal scope.")
+
+    otter_proc = otterlib.run(
+        [
+            "journalctl",
+            "-b",
+            *([] if boot is None else [boot]),
+            "-t",
+            "otter",
+            "-t",
+            "den",
+            "-t",
+            "current",
+            "-t",
+            "paw",
+            "-t",
+            "riffle",
+            "-p",
+            "err",
+            "--no-pager",
+            "-n",
+            "20",
+        ],
+        check=False,
+        capture=True,
+    )
+    otter_out = (otter_proc.stdout or "").strip()
+    if otter_proc.returncode == 0 and otter_out and "No entries" not in otter_out:
+        print("\n--- Otter tool errors ---")
+        print(otter_out)
+
+    print("\nNote: logs are local only; review before sharing.", file=sys.stderr)
+    return otterlib.EXIT_OK
+
+
+def cmd_about() -> int:
+    print(
+        f"""{otterlib.PACKAGE_NAME} {otterlib.VERSION}
+Otter Linux — a small, calm Linux that grows on you.
+
+Mascot:  Rill
+Licence: GPL-3.0-or-later (tools), CC BY-SA 4.0 (artwork)
+Source:  {SOURCE_URL}
+
+Otter Linux is independent and not affiliated with Debian."""
+    )
+    return otterlib.EXIT_OK
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args[0] == "summary":
+        if len(args) > 1:
+            otterlib.fail(f"unexpected argument for summary: {args[1]}", otterlib.EXIT_USAGE)
+        return cmd_summary()
+
+    sub = args[0]
+    rest = args[1:]
+
+    if sub in ("-h", "--help", "help"):
+        print(HELP_TEXT, end="")
+        return otterlib.EXIT_OK
+    if sub == "--version":
+        print(f"{otterlib.PACKAGE_NAME} {otterlib.VERSION}")
+        return otterlib.EXIT_OK
+    if sub == "doctor":
+        return cmd_doctor(rest)
+    if sub == "logs":
+        return cmd_logs(rest)
+    if sub == "about":
+        if rest:
+            otterlib.fail(f"unexpected argument for about: {rest[0]}", otterlib.EXIT_USAGE)
+        return cmd_about()
+
+    otterlib.fail(f"unknown command '{sub}' (try 'otter --help')", otterlib.EXIT_USAGE)
+    return otterlib.EXIT_USAGE
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except otterlib.OtterError as exc:
+        otterlib.fail(exc.message, exc.code)
