@@ -13,10 +13,11 @@ Implemented:
 - `src/otterlib.py` — shared helpers, config I/O, exit codes, command runner
 - `src/otter` — system summary, `doctor`, `logs`, `about`
 - `src/den` — unified `apt` + Flatpak software management
+- `src/riffle` — light/dusk/accent theme switcher
 - `tests/` — `unittest` suite (standard library only)
 
 Planned:
-- `current`, `paw`, `riffle`
+- `current`, `paw`
 - Section-1 man pages, bash completions, and `debian/` packaging metadata
 
 ## Running from the repository

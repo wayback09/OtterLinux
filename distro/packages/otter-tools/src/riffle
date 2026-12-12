@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""riffle — switch light, dusk, and accent themes for Otter Linux."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import sys
+
+_HERE = Path(__file__).resolve().parent
+for _candidate in (str(_HERE), "/usr/lib/otter"):
+    if _candidate not in sys.path and (Path(_candidate) / "otterlib.py").is_file():
+        sys.path.insert(0, _candidate)
+        break
+
+import otterlib  # noqa: E402
+
+ACCENTS = ("teal", "clay", "river", "leaf")
+MODES = ("light", "dusk")
+WALL_DIR = Path("/usr/share/backgrounds/otter")
+SYSTEM_HELPER = Path("/usr/lib/otter/riffle-system")
+
+HELP_TEXT = """\
+riffle — change the mood
+
+Usage:
+  riffle [status]
+  riffle light
+  riffle dusk
+  riffle accent <teal|clay|river|leaf>
+  riffle auto
+  riffle --version
+  riffle --help
+"""
+
+TERMINAL_PALETTES: dict[str, dict[str, str]] = {
+    "light": {
+        "ColorForeground": "#1b2726",
+        "ColorBackground": "#fbf8f1",
+        "ColorCursor": "#0f5c58",
+        "ColorPalette": (
+            "#1b2726;#b96643;#527f54;#9c6e2e;#2f7f8f;#7b5c8d;#0f5c58;#ece4d5;"
+            "#4b5b58;#c97754;#629164;#b3803c;#4294a4;#8f70a1;#1c746f;#f4efe4"
+        ),
+    },
+    "dusk": {
+        "ColorForeground": "#e9efe6",
+        "ColorBackground": "#0d1413",
+        "ColorCursor": "#8fe3c9",
+        "ColorPalette": (
+            "#131c1a;#f0a987;#9ac59b;#e0b872;#7fd0dc;#c2a6d4;#8fe3c9;#a9bab5;"
+            "#4b5b58;#f4bca1;#b0d4b1;#ebd094;#9be0ea;#d4bee3;#a8eed9;#e9efe6"
+        ),
+    },
+}
+
+
+def theme_conf_path() -> Path:
+    xdg = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return xdg / "otter" / "theme.conf"
+
+
+def config_root() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+
+
+def theme_names(mode: str, accent: str) -> dict[str, str]:
+    """Compute target theme, icon, cursor, and wallpaper names."""
+    if mode not in MODES:
+        raise ValueError(f"invalid mode: {mode}")
+    if accent not in ACCENTS:
+        raise ValueError(f"invalid accent: {accent}")
+
+    if mode == "light":
+        gtk = "Riverbend" if accent == "teal" else f"Riverbend-{accent.capitalize()}"
+        icons = "Papirus"
+        wallpaper = WALL_DIR / "riverbend.svg"
+    else:
+        gtk = "Riverbend-Dusk" if accent == "teal" else f"Riverbend-Dusk-{accent.capitalize()}"
+        icons = "Papirus-Dark"
+        wallpaper = WALL_DIR / "riverbend-dusk.svg"
+
+    return {
+        "gtk": gtk,
+        "xfwm": gtk,
+        "icons": icons,
+        "cursor": "Bibata-Modern-Classic",
+        "wallpaper": str(wallpaper),
+    }
+
+
+def _theme_installed(name: str, kind: str = "themes") -> bool:
+    roots = [
+        Path("/usr/share") / kind / name,
+        Path("/usr/local/share") / kind / name,
+        Path.home() / f".{kind}" / name,
+        Path.home() / ".local" / "share" / kind / name,
+    ]
+    return any(p.is_dir() for p in roots)
+
+
+def _xfconf_get(channel: str, prop: str) -> str | None:
+    if not otterlib.have("xfconf-query"):
+        return None
+    proc = otterlib.run(
+        ["xfconf-query", "-c", channel, "-p", prop],
+        check=False,
+        capture=True,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return None
+    return proc.stdout.strip()
+
+
+def _xfconf_set(channel: str, prop: str, value: str) -> bool:
+    proc = otterlib.run(
+        ["xfconf-query", "-c", channel, "-p", prop, "-s", value],
+        check=False,
+        capture=True,
+    )
+    return proc.returncode == 0
+
+
+def _xfconf_list_wallpaper_props() -> list[str]:
+    proc = otterlib.run(
+        ["xfconf-query", "-c", "xfce4-desktop", "-l"],
+        check=False,
+        capture=True,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return []
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip().endswith("last-image")]
+
+
+def _backup_once(path: Path) -> None:
+    if not path.is_file():
+        return
+    bak = path.with_name(f"{path.name}.otter.bak")
+    if not bak.exists():
+        shutil.copy2(path, bak)
+
+
+def _update_ini_section(path: Path, section: str, updates: dict[str, str]) -> None:
+    """Update keys under *[section]* in an INI file after creating a backup."""
+    _backup_once(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []
+
+    out: list[str] = []
+    in_section = False
+    found_section = False
+    seen_keys: set[str] = set()
+
+    for line in existing:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if in_section:
+                for k, v in updates.items():
+                    if k not in seen_keys:
+                        out.append(f"{k}={v}")
+            in_section = stripped == f"[{section}]"
+            if in_section:
+                found_section = True
+            out.append(line)
+            continue
+
+        if in_section and "=" in line and not stripped.startswith(("#", ";")):
+            key = line.split("=", 1)[0].strip()
+            if key in updates:
+                out.append(f"{key}={updates[key]}")
+                seen_keys.add(key)
+                continue
+        out.append(line)
+
+    if in_section:
+        for k, v in updates.items():
+            if k not in seen_keys:
+                out.append(f"{k}={v}")
+    elif not found_section:
+        if out and out[-1].strip():
+            out.append("")
+        out.append(f"[{section}]")
+        for k, v in updates.items():
+            out.append(f"{k}={v}")
+
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def _apply_terminal_theme(mode: str) -> bool:
+    term_rc = config_root() / "xfce4" / "terminal" / "terminalrc"
+    if not (term_rc.is_file() or otterlib.have("xfce4-terminal")):
+        return False
+    _update_ini_section(term_rc, "Configuration", TERMINAL_PALETTES[mode])
+    return True
+
+
+def _apply_qt_theme(mode: str) -> list[str]:
+    updated: list[str] = []
+    scheme = "Riverbend" if mode == "light" else "Riverbend-Dusk"
+    for tool in ("qt5ct", "qt6ct"):
+        conf = config_root() / tool / f"{tool}.conf"
+        if conf.is_file() or otterlib.have(tool):
+            _update_ini_section(conf, "Appearance", {"color_scheme_path": scheme})
+            updated.append(tool)
+    return updated
+
+
+def _apply_system_surfaces(mode: str, accent: str) -> str:
+    if not SYSTEM_HELPER.is_file():
+        return "skipped (no system helper installed)"
+    if not otterlib.have("pkexec"):
+        return "skipped (pkexec not available)"
+    proc = otterlib.run(["pkexec", str(SYSTEM_HELPER), mode, accent], check=False, capture=True)
+    if proc.returncode == 0:
+        return "updated (greeter and GRUB)"
+    if proc.returncode in (126, 127):
+        return "authentication cancelled; user theme still applied"
+    detail = (proc.stderr or proc.stdout or "").strip()
+    return f"failed ({detail or f'exit {proc.returncode}'}); user theme still applied"
+
+
+def cmd_status() -> int:
+    saved = otterlib.read_config(theme_conf_path(), defaults={"MODE": "light", "ACCENT": "teal"})
+    mode = saved.get("MODE", "light")
+    accent = saved.get("ACCENT", "teal")
+
+    print(f"  mood        {mode} / {accent}")
+    if otterlib.have("xfconf-query"):
+        gtk = _xfconf_get("xsettings", "/Net/ThemeName") or "unknown"
+        icons = _xfconf_get("xsettings", "/Net/IconThemeName") or "unknown"
+        cursor = _xfconf_get("xsettings", "/Gtk/CursorThemeName") or "unknown"
+        xfwm = _xfconf_get("xfwm4", "/general/theme") or "unknown"
+        wall_props = _xfconf_list_wallpaper_props()
+        wallpaper = _xfconf_get("xfce4-desktop", wall_props[0]) if wall_props else "unknown"
+        print(f"  gtk theme   {gtk}")
+        print(f"  icons       {icons}")
+        print(f"  cursor      {cursor}")
+        print(f"  window      {xfwm}")
+        print(f"  wallpaper   {wallpaper or 'unknown'}")
+    else:
+        print("  xfconf      unavailable (Xfce session not running)")
+    return otterlib.EXIT_OK
+
+
+def apply_mood(mode: str, accent: str) -> int:
+    if not otterlib.have("xfconf-query"):
+        otterlib.fail(
+            "xfconf-query is missing (is an Xfce session running?)",
+            otterlib.EXIT_PREREQ,
+        )
+
+    targets = theme_names(mode, accent)
+    missing_pkgs: list[str] = []
+
+    if _theme_installed(targets["gtk"], "themes"):
+        _xfconf_set("xsettings", "/Net/ThemeName", targets["gtk"])
+        _xfconf_set("xfwm4", "/general/theme", targets["xfwm"])
+    else:
+        missing_pkgs.append(f"otter-branding ({targets['gtk']})")
+
+    if _theme_installed(targets["icons"], "icons"):
+        _xfconf_set("xsettings", "/Net/IconThemeName", targets["icons"])
+    else:
+        missing_pkgs.append(f"papirus-icon-theme ({targets['icons']})")
+
+    if _theme_installed(targets["cursor"], "icons"):
+        _xfconf_set("xsettings", "/Gtk/CursorThemeName", targets["cursor"])
+
+    wall = Path(targets["wallpaper"])
+    if wall.is_file():
+        for prop in _xfconf_list_wallpaper_props():
+            _xfconf_set("xfce4-desktop", prop, str(wall))
+
+    _apply_terminal_theme(mode)
+    _apply_qt_theme(mode)
+    otterlib.write_config(
+        theme_conf_path(),
+        {"MODE": mode, "ACCENT": accent},
+        header="Otter Linux theme state (managed by riffle)",
+    )
+    sys_status = _apply_system_surfaces(mode, accent)
+    otterlib.log_journal("riffle", f"set mood {mode}/{accent}")
+
+    print(f"  mood        {mode} / {accent}")
+    if wall.is_file():
+        print(f"  wallpaper   {wall.name}")
+    if missing_pkgs:
+        print(f"  fallback    kept current desktop theme (missing package: {', '.join(missing_pkgs)})")
+    else:
+        print(f"  theme       {targets['gtk']}")
+    print(f"  system      {sys_status}")
+    print("\n  Running apps such as Firefox, LibreOffice, and Thunar pick up new colors after restart.")
+    return otterlib.EXIT_OK
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or args == ["status"]:
+        return cmd_status()
+
+    cmd = args[0]
+    rest = args[1:]
+
+    if cmd in ("-h", "--help", "help"):
+        print(HELP_TEXT, end="")
+        return otterlib.EXIT_OK
+    if cmd == "--version":
+        print(f"{otterlib.PACKAGE_NAME} {otterlib.VERSION}")
+        return otterlib.EXIT_OK
+    if cmd == "auto":
+        otterlib.fail("riffle auto is not yet implemented in 1.0", otterlib.EXIT_PREREQ)
+    if cmd == "light":
+        if rest:
+            otterlib.fail(f"unexpected argument for light: {rest[0]}", otterlib.EXIT_USAGE)
+        saved = otterlib.read_config(theme_conf_path(), defaults={"ACCENT": "teal"})
+        accent = saved.get("ACCENT", "teal")
+        if accent not in ACCENTS:
+            accent = "teal"
+        return apply_mood("light", accent)
+    if cmd in ("dusk", "dark"):
+        if rest:
+            otterlib.fail(f"unexpected argument for {cmd}: {rest[0]}", otterlib.EXIT_USAGE)
+        saved = otterlib.read_config(theme_conf_path(), defaults={"ACCENT": "teal"})
+        accent = saved.get("ACCENT", "teal")
+        if accent not in ACCENTS:
+            accent = "teal"
+        return apply_mood("dusk", accent)
+    if cmd == "accent":
+        if len(rest) != 1 or rest[0] not in ACCENTS:
+            otterlib.fail(
+                f"usage: riffle accent <{'|'.join(ACCENTS)}>",
+                otterlib.EXIT_USAGE,
+            )
+        saved = otterlib.read_config(theme_conf_path(), defaults={"MODE": "light"})
+        mode = saved.get("MODE", "light")
+        if mode not in MODES:
+            mode = "light"
+        return apply_mood(mode, rest[0])
+
+    otterlib.fail(f"unknown command '{cmd}' (try 'riffle --help')", otterlib.EXIT_USAGE)
+    return otterlib.EXIT_USAGE
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except otterlib.OtterError as exc:
+        otterlib.fail(exc.message, exc.code)
