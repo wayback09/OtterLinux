@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="site/assets/otter-mark.svg" alt="Otter Linux" width="96" />
+</p>
+
 # Otter Linux
 
 > A small, calm Linux that grows on you.
