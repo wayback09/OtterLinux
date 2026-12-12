@@ -15,10 +15,10 @@ Implemented:
 - `src/den` — unified `apt` + Flatpak software management
 - `src/riffle` — light/dusk/accent theme switcher
 - `src/current` — snapshot-backed system updates and rollback
+- `src/paw` — first-run welcome wizard (GTK3 with CLI fallback)
 - `tests/` — `unittest` suite (standard library only)
 
 Planned:
-- `paw`
 - Section-1 man pages, bash completions, and `debian/` packaging metadata
 
 ## Running from the repository

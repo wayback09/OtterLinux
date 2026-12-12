@@ -1,0 +1,403 @@
+#!/usr/bin/env python3
+"""paw — first-run welcome wizard for Otter Linux (GTK3 with CLI fallback)."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import sys
+
+_HERE = Path(__file__).resolve().parent
+for _candidate in (str(_HERE), "/usr/lib/otter"):
+    if _candidate not in sys.path and (Path(_candidate) / "otterlib.py").is_file():
+        sys.path.insert(0, _candidate)
+        break
+
+import otterlib  # noqa: E402
+
+FLATHUB_REPO_URL = "https://flathub.org/repo/flathub.flatpakrepo"
+OTTER_ICON_PATH = Path("/usr/share/pixmaps/otter.svg")
+
+OPTIONAL_APPS: tuple[tuple[str, str, str], ...] = (
+    ("keepassxc", "KeePassXC", "Offline password manager for your secrets"),
+    ("mpv", "mpv / VLC", "Lightweight video and media player"),
+    ("steam-installer", "Steam", "PC gaming client (requires non-free/multilib or Flatpak)"),
+)
+
+HELP_TEXT = """\
+paw — first-run welcome wizard
+
+Usage:
+  paw [--cli] [--yes]
+  paw --skip
+  paw --reset [--cli] [--yes]
+  paw --autostart
+  paw --version
+  paw --help
+"""
+
+
+def marker_path() -> Path:
+    xdg = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return xdg / "otter" / "paw-done"
+
+
+def write_marker(status: str = "completed") -> Path:
+    path = marker_path()
+    otterlib.write_config(
+        path,
+        {
+            "STATUS": status,
+            "TIMESTAMP": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        },
+        header="paw first-run completion marker",
+    )
+    return path
+
+
+def _sibling_tool(name: str) -> str:
+    local = _HERE / name
+    if local.is_file() and os.access(local, os.X_OK):
+        return str(local)
+    return name
+
+
+def _apply_theme(mode: str) -> bool:
+    tool = _sibling_tool("riffle")
+    if not (Path(tool).is_file() or otterlib.have("riffle")):
+        otterlib.warn("riffle is unavailable; keeping current theme.")
+        return False
+    proc = otterlib.run([tool, mode], check=False, capture=True)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        otterlib.warn(f"could not apply theme '{mode}': {detail or f'exit {proc.returncode}'}")
+        return False
+    return True
+
+
+def _network_state() -> tuple[bool, str]:
+    if otterlib.have("nmcli"):
+        proc = otterlib.run(
+            ["nmcli", "-t", "-f", "STATE", "general"],
+            check=False,
+            capture=True,
+        )
+        state = (proc.stdout or "").strip().lower()
+        if proc.returncode == 0 and state in ("connected", "connected (local only)", "connected (site only)"):
+            return state == "connected", state
+        if proc.returncode == 0 and state:
+            return False, state
+
+    net_dir = Path("/sys/class/net")
+    if net_dir.is_dir():
+        for iface in net_dir.iterdir():
+            if iface.name == "lo":
+                continue
+            oper = iface / "operstate"
+            try:
+                if oper.read_text(encoding="utf-8").strip() == "up":
+                    return True, f"{iface.name} up"
+            except OSError:
+                continue
+    return False, "offline"
+
+
+def _enable_flathub() -> bool:
+    if not otterlib.have("flatpak"):
+        otterlib.warn("flatpak is not installed; skipping Flathub setup.")
+        return False
+    proc = otterlib.sudo(
+        ["flatpak", "remote-add", "--if-not-exists", "flathub", FLATHUB_REPO_URL],
+        check=False,
+        capture=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        otterlib.warn(f"could not add Flathub: {detail or f'exit {proc.returncode}'}")
+        return False
+    otterlib.log_journal("paw", "enabled flathub remote")
+    return True
+
+
+def _install_optional_app(pkg: str) -> bool:
+    tool = _sibling_tool("den")
+    if not (Path(tool).is_file() or otterlib.have("den")):
+        otterlib.warn(f"den is unavailable; skipping {pkg}.")
+        return False
+    proc = otterlib.run([tool, "add", "--yes", pkg], check=False)
+    if proc.returncode != 0:
+        otterlib.warn(f"could not install '{pkg}' (you can try later with: den add {pkg})")
+        return False
+    return True
+
+
+def _take_first_snapshot() -> bool:
+    tool = _sibling_tool("current")
+    if not (Path(tool).is_file() or otterlib.have("current")):
+        otterlib.warn("current is unavailable; skipping first snapshot.")
+        return False
+    proc = otterlib.run(
+        [tool, "--snapshot-only", "--comment", "first-run"],
+        check=False,
+        capture=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        otterlib.warn(f"first snapshot skipped: {detail or f'exit {proc.returncode}'}")
+        return False
+    return True
+
+
+def _prompt_choice(prompt: str, valid: tuple[str, ...], default: str) -> str:
+    try:
+        sys.stdout.write(prompt)
+        sys.stdout.flush()
+        raw = sys.stdin.readline()
+    except (EOFError, KeyboardInterrupt):
+        sys.stdout.write("\n")
+        return default
+    ans = raw.strip().lower()
+    if ans in valid:
+        return ans
+    return default
+
+
+def run_cli_wizard(yes: bool = False) -> int:
+    print("\n  ~ Welcome to Otter Linux ~")
+    print("  A small, calm Linux that grows on you.\n")
+
+    # 1. Welcome & theme
+    print("1. Theme")
+    print("   Pick a look for your desktop (changeable later with 'riffle').")
+    if yes:
+        theme = "light"
+        print("   Theme: light (default)")
+    else:
+        theme = _prompt_choice("   Theme [light/dusk, Enter for light]: ", ("light", "dusk", "dark"), "light")
+        if theme == "dark":
+            theme = "dusk"
+    _apply_theme(theme)
+
+    # 2. Network
+    print("\n2. Network")
+    online, detail = _network_state()
+    if online:
+        print(f"   Connected ({detail}).")
+    else:
+        print(f"   Network appears {detail}. You can connect via the panel or 'nmtui' later.")
+
+    # 3. Optional apps (unchecked by default; never installed silently)
+    print("\n3. Optional apps")
+    print("   None of these are required; everything stays unchecked unless you choose it.")
+    if not yes:
+        if otterlib.confirm("   Enable Flathub (community Flatpak app catalog)?", default=False, yes=False):
+            _enable_flathub()
+        for pkg, label, desc in OPTIONAL_APPS:
+            if otterlib.confirm(f"   Install {label} — {desc}?", default=False, yes=False):
+                _install_optional_app(pkg)
+    else:
+        print("   Keeping Flathub off and optional apps uninstalled (--yes default).")
+
+    # 4. First snapshot
+    print("\n4. First snapshot")
+    print("   Snapshots protect system files so 'current --rollback' can undo bad updates.")
+    print("   They are not backups of /home or protection against disk failure.")
+    take_snap = True if yes else otterlib.confirm("   Create a first-run snapshot now?", default=True, yes=False)
+    if take_snap:
+        if not _take_first_snapshot():
+            print("   Continuing without a snapshot (run 'current --snapshot-only --comment first-run' later).")
+    else:
+        print("   Warning: skipped first-run snapshot; you can create one later with 'current --snapshot-only'.")
+
+    # 5. Done
+    write_marker("completed")
+    otterlib.log_journal("paw", "completed first-run wizard")
+    print("\n5. All set")
+    print("   Type 'otter' any time.\n")
+    return otterlib.EXIT_OK
+
+
+def _can_use_gtk() -> bool:
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    try:
+        import gi  # type: ignore[import-not-found]
+
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gtk  # type: ignore[import-not-found]  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def run_gtk_wizard() -> int:
+    import gi  # type: ignore[import-not-found]
+
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk  # type: ignore[import-not-found]
+
+    assistant = Gtk.Assistant()
+    assistant.set_title("Welcome to Otter Linux")
+    assistant.set_default_size(560, 400)
+
+    def make_page(title: str, subtitle: str) -> Gtk.Box:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_border_width(20)
+        head = Gtk.Label()
+        head.set_markup(f"<b><big>{title}</big></b>")
+        head.set_xalign(0.0)
+        sub = Gtk.Label(label=subtitle)
+        sub.set_line_wrap(True)
+        sub.set_xalign(0.0)
+        box.pack_start(head, False, False, 0)
+        box.pack_start(sub, False, False, 0)
+        return box
+
+    # 1. Welcome
+    p1 = make_page("Welcome to Otter Linux", "A small, calm Linux that grows on you. Pick a theme to begin.")
+    if OTTER_ICON_PATH.is_file():
+        try:
+            p1.pack_start(Gtk.Image.new_from_file(str(OTTER_ICON_PATH)), False, False, 4)
+        except Exception:
+            pass
+    rb_light = Gtk.RadioButton.new_with_label_from_widget(None, "Riverbend Light (warm paper & teal)")
+    rb_dusk = Gtk.RadioButton.new_with_label_from_widget(rb_light, "Riverbend Dusk (dark & mint)")
+    p1.pack_start(rb_light, False, False, 0)
+    p1.pack_start(rb_dusk, False, False, 0)
+    assistant.append_page(p1)
+    assistant.set_page_title(p1, "Welcome")
+    assistant.set_page_type(p1, Gtk.AssistantPageType.INTRO)
+    assistant.set_page_complete(p1, True)
+
+    # 2. Network
+    online, detail = _network_state()
+    net_msg = f"Connected ({detail})." if online else f"Currently {detail}. You can skip and connect later from the panel."
+    p2 = make_page("Network", net_msg)
+    if not online and otterlib.have("nm-connection-editor"):
+        btn_wifi = Gtk.Button(label="Open Network Connections")
+        btn_wifi.connect("clicked", lambda _w: otterlib.run(["nm-connection-editor"], check=False))
+        p2.pack_start(btn_wifi, False, False, 0)
+    assistant.append_page(p2)
+    assistant.set_page_title(p2, "Network")
+    assistant.set_page_type(p2, Gtk.AssistantPageType.CONTENT)
+    assistant.set_page_complete(p2, True)
+
+    # 3. Optional apps
+    p3 = make_page("Optional apps", "Everything here is optional and unchecked by default.")
+    cb_flathub = Gtk.CheckButton(label="Enable Flathub (community Flatpak apps)")
+    p3.pack_start(cb_flathub, False, False, 0)
+    app_checks: list[tuple[str, Gtk.CheckButton]] = []
+    for pkg, label, desc in OPTIONAL_APPS:
+        cb = Gtk.CheckButton(label=f"{label} — {desc}")
+        p3.pack_start(cb, False, False, 0)
+        app_checks.append((pkg, cb))
+    assistant.append_page(p3)
+    assistant.set_page_title(p3, "Optional apps")
+    assistant.set_page_type(p3, Gtk.AssistantPageType.CONTENT)
+    assistant.set_page_complete(p3, True)
+
+    # 4. First snapshot
+    p4 = make_page(
+        "First snapshot",
+        "A snapshot lets 'current --rollback' restore system files after a bad update. "
+        "It does not back up /home or replace external backups.",
+    )
+    cb_snap = Gtk.CheckButton(label="Create first-run snapshot now (recommended)")
+    cb_snap.set_active(True)
+    p4.pack_start(cb_snap, False, False, 0)
+    assistant.append_page(p4)
+    assistant.set_page_title(p4, "First snapshot")
+    assistant.set_page_type(p4, Gtk.AssistantPageType.CONFIRM)
+    assistant.set_page_complete(p4, True)
+
+    # 5. Done
+    p5 = make_page("You are all set", "Type 'otter' any time in a terminal for system status and health checks.")
+    assistant.append_page(p5)
+    assistant.set_page_title(p5, "Done")
+    assistant.set_page_type(p5, Gtk.AssistantPageType.SUMMARY)
+    assistant.set_page_complete(p5, True)
+
+    cancelled = {"value": False}
+
+    def on_apply(_widget) -> None:
+        _apply_theme("dusk" if rb_dusk.get_active() else "light")
+        if cb_flathub.get_active():
+            _enable_flathub()
+        for pkg, cb in app_checks:
+            if cb.get_active():
+                _install_optional_app(pkg)
+        if cb_snap.get_active():
+            _take_first_snapshot()
+        write_marker("completed")
+        otterlib.log_journal("paw", "completed first-run wizard (gtk)")
+
+    def on_cancel(_widget) -> None:
+        cancelled["value"] = True
+        Gtk.main_quit()
+
+    def on_close(_widget) -> None:
+        Gtk.main_quit()
+
+    assistant.connect("apply", on_apply)
+    assistant.connect("cancel", on_cancel)
+    assistant.connect("close", on_close)
+    assistant.connect("destroy", on_close)
+    assistant.show_all()
+    Gtk.main()
+    return otterlib.EXIT_CANCELLED if cancelled["value"] else otterlib.EXIT_OK
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    skip = False
+    reset = False
+    cli_only = False
+    yes = False
+    autostart = False
+
+    for arg in args:
+        if arg in ("-h", "--help", "help"):
+            print(HELP_TEXT, end="")
+            return otterlib.EXIT_OK
+        if arg == "--version":
+            print(f"{otterlib.PACKAGE_NAME} {otterlib.VERSION}")
+            return otterlib.EXIT_OK
+        if arg == "--skip":
+            skip = True
+        elif arg == "--reset":
+            reset = True
+        elif arg == "--cli":
+            cli_only = True
+        elif arg in ("-y", "--yes"):
+            yes = True
+        elif arg == "--autostart":
+            autostart = True
+        else:
+            otterlib.fail(f"unknown option: {arg}", otterlib.EXIT_USAGE)
+
+    if skip and reset:
+        otterlib.fail("cannot combine --skip and --reset", otterlib.EXIT_USAGE)
+
+    marker = marker_path()
+    if autostart and marker.exists() and not reset:
+        return otterlib.EXIT_OK
+
+    if skip:
+        write_marker("skipped")
+        print("paw: skipped. Run 'paw' whenever you like.")
+        return otterlib.EXIT_OK
+
+    if reset and marker.exists():
+        marker.unlink()
+
+    if cli_only or yes or not _can_use_gtk():
+        return run_cli_wizard(yes=yes)
+    return run_gtk_wizard()
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except otterlib.OtterError as exc:
+        otterlib.fail(exc.message, exc.code)
