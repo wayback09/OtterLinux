@@ -15,8 +15,8 @@ The project lives in three pieces:
 
 - **`PLAN.md`** — the full distribution plan: vision, technical foundation,
   software, release engineering, QA, risks, and open decisions.
-- **`site/`** — the public website, deployed at
-  <https://otterlinux.freebuff.site/>.
+- **`site/`** — the public website, deployed via GitHub Pages at
+  <https://wayback09.github.io/OtterLinux/>.
 - **`distro/`** — a deliberately small Debian `live-build` scaffold that can
   produce a bootable live image for testing.
 
@@ -54,14 +54,16 @@ trackers, no external fonts — Inter and Fraunces are self-hosted in
 
 ### Deploying
 
-The live site is hosted at `otterlinux.freebuff.site`. Deploy the contents of
-`site/` (not the project root) to the host. Keep `PLAN.md` alongside it if the
-“Download the plan” link should work; the build script copies it into `site/`.
+The live site is hosted on **GitHub Pages** at
+<https://wayback09.github.io/OtterLinux/> and deployed automatically from `site/`
+by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) on every push to
+`main`.
 
-Before publishing, update the placeholder links:
+In the GitHub repository settings, make sure **Settings → Pages → Build and
+deployment → Source** is set to **GitHub Actions**.
 
-- `https://github.com/otterlinux` in `src/shell.html` and the page bodies.
-- `https://github.com/otterlinux/otter/discussions`.
+`python3 tools/build_site.py` copies `PLAN.md` into `site/` so the “Download the
+plan” link works.
 
 ## Distro scaffold
 

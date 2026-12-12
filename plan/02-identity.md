@@ -18,7 +18,7 @@ it into a desktop theme specification.
 - **Release names:** places water goes — Pebble, Brook, Rapids, Riverbend,
   Oxbow, Estuary.
 - **Domain:** `otterlinux.org` (planned). Current site:
-  `otterlinux.freebuff.site`.
+  `https://wayback09.github.io/OtterLinux/`.
 
 ### Logo system
 

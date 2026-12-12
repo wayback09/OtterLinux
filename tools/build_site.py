@@ -15,7 +15,7 @@ import shutil
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 SITE = ROOT / "site"
-BASE = "https://otterlinux.freebuff.site/"
+BASE = "https://wayback09.github.io/OtterLinux/"
 
 PAGES = {
     "index.html": ("index", "Otter Linux — a small, calm Linux that grows on you",

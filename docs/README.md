@@ -3,7 +3,7 @@
 Long-form documentation lives here as the project grows. Today the public
 documentation is on the website:
 
-- <https://otterlinux.freebuff.site/docs.html>
+- <https://wayback09.github.io/OtterLinux/docs.html>
 - Source: `src/pages/docs.html`
 
 Planned documents for 1.0:

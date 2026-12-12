@@ -84,7 +84,7 @@ wrong.
 - **Tagline:** “A small, calm Linux that grows on you.”
 - **Short form:** Otter
 - **Domain:** `otterlinux.org` (planned) · current site:
-  `otterlinux.freebuff.site`
+  `https://wayback09.github.io/OtterLinux/`
 
 ### Release codenames
 
@@ -519,7 +519,7 @@ sudo apt install live-build debootstrap squashfs-tools xorriso \
 ### Build
 
 ```sh
-git clone https://github.com/otterlinux/otter.git
+git clone https://github.com/wayback09/OtterLinux.git
 cd otter
 sudo ./distro/scripts/build-iso.sh
 ```

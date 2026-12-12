@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://otterlinux.freebuff.site/sitemap.xml
+Sitemap: https://wayback09.github.io/OtterLinux/sitemap.xml
