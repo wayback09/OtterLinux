@@ -28,6 +28,8 @@ replace_file /etc/xdg/xfce4/panel/default.xml /usr/share/otter/xfce4-panel-defau
 cp -p /usr/lib/os-release /usr/lib/os-release.distrib
 dpkg-divert --quiet --local --no-rename --divert /usr/lib/os-release.distrib --add /usr/lib/os-release
 ln -sfr /usr/share/otter/os-release /usr/lib/os-release
+# live-build leaves its own Debian copy here; restore the standard link.
+ln -sf ../usr/lib/os-release /etc/os-release
 grep -q "Otter Linux" /etc/os-release
 
 # Boot splash. live-build rebuilds the initramfs after the hooks run.
