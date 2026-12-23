@@ -1,0 +1,7 @@
+src/otter usr/bin
+src/den usr/bin
+src/current usr/bin
+src/paw usr/bin
+src/riffle usr/bin
+src/otterlib.py usr/lib/otter
+conf/current.conf etc/otter

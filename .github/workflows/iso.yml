@@ -1,0 +1,105 @@
+name: Build and boot the ISO
+
+on:
+  push:
+    paths:
+      - "distro/**"
+      - "!distro/**/*.md"
+      - ".github/workflows/iso.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "iso-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Python
+        run: apt-get update && apt-get install -y --no-install-recommends python3
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s distro/packages/otter-tools/tests
+
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          df -h /
+
+      # live-build mounts filesystems inside its chroot, hence --privileged.
+      - name: Build the ISO in a Debian 13 container
+        run: |
+          docker run --rm --privileged -v "$PWD:/otter" -w /otter debian:trixie sh -euc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              live-build debootstrap squashfs-tools xorriso ca-certificates \
+              isolinux syslinux-common syslinux-efi grub-pc-bin \
+              grub-efi-amd64-bin mtools dosfstools \
+              build-essential debhelper dh-python python3
+            ./distro/scripts/build-iso.sh
+          '
+          ls -lh distro/build
+
+      - name: Upload the ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: otter-iso
+          path: distro/build/
+          retention-days: 5
+          compression-level: 0
+          if-no-files-found: error
+
+  boot:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download the ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: otter-iso
+          path: distro/build
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 ovmf librsvg2-bin imagemagick
+
+      - name: Boot to the desktop (${{ matrix.firmware }})
+        run: |
+          (cd distro/build && sha256sum -c ./*.sha256)
+          sudo ./distro/scripts/smoke-test.py distro/build/*.iso \
+            --out screenshots ${{ matrix.firmware == 'uefi' && '--uefi' || '' }}
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.firmware }}
+          path: screenshots/
+          retention-days: 5

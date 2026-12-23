@@ -9,6 +9,7 @@ distro/live-build/config/chroot
 distro/live-build/config/common
 distro/live-build/config/source
 distro/live-build/config/*.conf
+distro/live-build/config/packages.chroot/
 *.iso
 *.sha256
 *.minisig

@@ -65,7 +65,7 @@ pavucontrol
 bluez
 blueman
 cups
-cups-pdf
+printer-driver-cups-pdf
 avahi-daemon
 system-config-printer
 
@@ -90,9 +90,12 @@ unattended-upgrades
 fonts-inter
 fonts-noto-core
 papirus-icon-theme
+librsvg2-common
 
-# --- The Dam (prototype scripts in includes.chroot) ----------------------
-zenity
+# --- The Dam (otter-tools is built by scripts/build-packages.sh) ----------
+otter-tools
+python3-gi
+gir1.2-gtk-3.0
 xfconf
 
 # --- installer (wire the Calamares config before enabling) ---------------

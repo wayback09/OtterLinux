@@ -18,8 +18,10 @@ Implemented:
 - `src/paw` — first-run welcome wizard (GTK3 with CLI fallback)
 - `tests/` — `unittest` suite (standard library only)
 
+- `debian/` — packaging, built by `distro/scripts/build-packages.sh`
+
 Planned:
-- Section-1 man pages, bash completions, and `debian/` packaging metadata
+- Section-1 man pages and bash completions
 
 ## Running from the repository
 

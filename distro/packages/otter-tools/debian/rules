@@ -1,0 +1,12 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_test:
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests
+
+# otterlib.py lives in a private directory; byte-compile it on install.
+override_dh_python3:
+	dh_python3
+	dh_python3 /usr/lib/otter
