@@ -2,11 +2,18 @@
 # Runs inside the live-build chroot after packages are installed.
 set -e
 
-chmod +x /usr/local/bin/otter  2>/dev/null || true
-chmod +x /usr/local/bin/den    2>/dev/null || true
-chmod +x /usr/local/bin/current 2>/dev/null || true
-chmod +x /usr/local/bin/paw    2>/dev/null || true
-chmod +x /usr/local/bin/riffle 2>/dev/null || true
+# Stop the build now if the Otter tools are missing or broken.
+for tool in otter den current paw riffle; do
+	"$tool" --version
+done
+
+# Make Riverbend the wallpaper every new user starts with. Xfce stores
+# wallpapers per monitor name, which we cannot know in advance, so replace the
+# built-in default image instead. The diversion survives package upgrades.
+XFCE_DEFAULT=/usr/share/backgrounds/xfce/xfce-x.svg
+dpkg-divert --quiet --local --rename --divert "$XFCE_DEFAULT.distrib" --add "$XFCE_DEFAULT"
+ln -sf ../otter/riverbend.svg "$XFCE_DEFAULT"
+test -f "$XFCE_DEFAULT"
 
 # Services that should be on in the live image / installed system.
 for svc in lightdm NetworkManager bluetooth cups apparmor; do

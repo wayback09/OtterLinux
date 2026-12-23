@@ -72,7 +72,8 @@ On a Debian 13 machine:
 ```sh
 sudo apt install live-build debootstrap squashfs-tools xorriso \
   isolinux syslinux-common syslinux-efi grub-pc-bin grub-efi-amd64-bin \
-  mtools dosfstools qemu-system-x86
+  mtools dosfstools qemu-system-x86 \
+  build-essential debhelper dh-python
 
 sudo ./distro/scripts/build-iso.sh
 sudo ./distro/scripts/test-qemu.sh

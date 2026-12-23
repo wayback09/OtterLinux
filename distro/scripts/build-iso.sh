@@ -20,7 +20,7 @@ build-iso.sh: live-build is not installed.
 On Debian 13:
   sudo apt install live-build debootstrap squashfs-tools xorriso \
     isolinux syslinux-common syslinux-efi grub-pc-bin grub-efi-amd64-bin \
-    mtools dosfstools
+    mtools dosfstools build-essential debhelper dh-python
 EOF
 	exit 1
 fi
@@ -28,6 +28,8 @@ fi
 echo "==> cleaning previous build"
 cd "$LIVE"
 lb clean --purge >/dev/null 2>&1 || true
+
+"$HERE/build-packages.sh"
 
 echo "==> building (this takes a while)"
 lb build

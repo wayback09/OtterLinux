@@ -1,0 +1,21 @@
+Source: otter-tools
+Section: admin
+Priority: optional
+Maintainer: Otter Linux <wayback09@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), dh-sequence-python3, python3
+Standards-Version: 4.7.2
+Homepage: https://github.com/wayback09/OtterLinux
+Rules-Requires-Root: no
+
+Package: otter-tools
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends}, sudo
+Recommends: flatpak, gir1.2-gtk-3.0, python3-gi, timeshift, xfconf
+Description: small system tools for Otter Linux
+ The Dam: five friendly wrappers over standard Debian mechanisms.
+ .
+  * otter: system summary, health checks, and logs
+  * den: install software from apt and Flatpak
+  * current: snapshot-first system updates
+  * paw: first-run welcome wizard
+  * riffle: light, dusk, and accent theme switcher
