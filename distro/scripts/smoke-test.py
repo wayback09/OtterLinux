@@ -3,7 +3,8 @@
 
 Takes screenshots while the ISO boots and compares them with the Riverbend
 wallpaper. Passing means the bootloader, kernel, login, and Xfce session all
-worked. Screenshots are kept either way.
+worked. It then runs `otter` in a terminal and photographs the result for a
+person to check. Screenshots are kept either way.
 
 Needs: qemu-system-x86 librsvg2-bin imagemagick, and ovmf for --uefi.
 """
@@ -29,6 +30,7 @@ GRID = "160x100"  # both images are shrunk to this before comparing
 TOLERANCE = 24  # allowed difference per colour channel
 MATCH_NEEDED = 0.6  # leaves room for the panel and icons
 INTERVAL = 10  # seconds between screenshots
+SETTLE = 20  # seconds for the panel and welcome window to finish drawing
 MENU_SECONDS = 40  # press Enter during this window to pass the boot menu
 
 
@@ -62,6 +64,10 @@ class Qmp:
             if "return" in reply:
                 return
         raise RuntimeError("QEMU closed the control socket")
+
+    def press(self, *keys: str) -> None:
+        self.call("send-key", keys=[{"type": "qcode", "data": key} for key in keys])
+        time.sleep(0.3)
 
 
 def magick(*args: str, stdin: bytes | None = None) -> bytes:
@@ -130,7 +136,7 @@ def boot_and_watch(args: argparse.Namespace) -> bool:
             while (elapsed := time.monotonic() - start) < args.timeout:
                 time.sleep(2)
                 if elapsed < MENU_SECONDS:
-                    qmp.call("send-key", keys=[{"type": "qcode", "data": "ret"}])
+                    qmp.press("ret")
                 if elapsed < next_shot:
                     continue
                 next_shot += INTERVAL
@@ -140,10 +146,16 @@ def boot_and_watch(args: argparse.Namespace) -> bool:
                 match = match_fraction(raw)
                 print(f"{elapsed:4.0f}s  wallpaper match {match:.0%}", flush=True)
                 if match >= MATCH_NEEDED:
-                    # Let the panel finish drawing, then keep one last picture.
-                    time.sleep(INTERVAL)
+                    time.sleep(SETTLE)
                     qmp.call("screendump", filename=str(raw))
                     magick(str(raw), str(args.out / "desktop.png"))
+                    qmp.press("ctrl", "alt", "t")
+                    time.sleep(INTERVAL)
+                    for key in (*"otter", "ret"):
+                        qmp.press(key)
+                    time.sleep(INTERVAL)
+                    qmp.call("screendump", filename=str(raw))
+                    magick(str(raw), str(args.out / "terminal.png"))
                     return True
             return False
         finally:

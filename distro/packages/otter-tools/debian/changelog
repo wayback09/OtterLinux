@@ -1,3 +1,10 @@
+otter-tools (1.0~dev2) trixie; urgency=medium
+
+  * Open paw once at first login.
+  * paw: remember when the first-login wizard is closed or cancelled.
+
+ -- Otter Linux <wayback09@users.noreply.github.com>  Wed, 23 Dec 2026 21:00:00 +0000
+
 otter-tools (1.0~dev1) trixie; urgency=medium
 
   * First packaged version of The Dam.
