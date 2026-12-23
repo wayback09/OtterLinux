@@ -81,6 +81,15 @@ def _read_memory_usage() -> tuple[int, int] | None:
     return used, total
 
 
+def _debian_base(path: Path = Path("/etc/debian_version")) -> str | None:
+    """Return the Debian release underneath Otter, such as ``Debian 13.8``."""
+    try:
+        version = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return f"Debian {version}" if version else None
+
+
 def _desktop_label() -> str:
     desktop = os.environ.get("XDG_CURRENT_DESKTOP") or os.environ.get("DESKTOP_SESSION") or ""
     if "xfce" in desktop.lower() and otterlib.have("xfce4-session"):
@@ -173,6 +182,7 @@ def format_summary(
     flatpak_count: int | None,
     snapshots: int | None,
     updates: tuple[int, int] | None,
+    base_name: str | None = None,
 ) -> str:
     """Format the ``otter`` summary banner."""
     up_text = f"up {otterlib.human_time(uptime_secs)}" if uptime_secs is not None else "up unknown"
@@ -182,7 +192,7 @@ def format_summary(
         else "memory unknown"
     )
 
-    detail_parts: list[str] = [os_name]
+    detail_parts: list[str] = [base_name or os_name]
     if pkg_count is not None:
         detail_parts.append(f"{pkg_count:,} packages")
     if flatpak_count is not None:
@@ -227,6 +237,7 @@ def cmd_summary() -> int:
         flatpak_count=_flatpak_count(),
         snapshots=_snapshot_count(),
         updates=_cached_update_counts(),
+        base_name=_debian_base(),
     )
     print(text)
     return otterlib.EXIT_OK

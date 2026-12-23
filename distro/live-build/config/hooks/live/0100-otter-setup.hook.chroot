@@ -10,7 +10,8 @@ done
 # Replace a packaged file with ours. The diversion survives package upgrades.
 replace_file() {
 	dpkg-divert --quiet --local --rename --divert "$1.distrib" --add "$1"
-	ln -sf "$2" "$1"
+	# Relative, so live-build can also follow it from outside the chroot.
+	ln -sfr "$2" "$1"
 	test -f "$1"
 }
 
@@ -20,6 +21,14 @@ replace_file /usr/share/backgrounds/xfce/xfce-x.svg /usr/share/backgrounds/otter
 
 # Xfce copies this panel layout into each new user's settings at first login.
 replace_file /etc/xdg/xfce4/panel/default.xml /usr/share/otter/xfce4-panel-default.xml
+
+# System name. VERSION_CODENAME stays "trixie" because Debian tools, including
+# automatic security updates, use it to pick the right packages.
+replace_file /usr/lib/os-release /usr/share/otter/os-release
+grep -q "Otter Linux" /etc/os-release
+
+# Boot splash. live-build rebuilds the initramfs after the hooks run.
+plymouth-set-default-theme otter
 
 # Fonts and icons. Change only these values and keep Xfce's other defaults.
 XSETTINGS=/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml

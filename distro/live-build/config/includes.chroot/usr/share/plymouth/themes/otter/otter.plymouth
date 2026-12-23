@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Otter
+Description=A still otter on river teal
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/otter
+ScriptFile=/usr/share/plymouth/themes/otter/otter.script

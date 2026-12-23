@@ -1,0 +1,45 @@
+# Otter boot splash: a still mark on river teal. Deliberately no animation.
+
+Window.SetBackgroundTopColor (0.039, 0.251, 0.239);
+Window.SetBackgroundBottomColor (0.027, 0.106, 0.106);
+
+center_x = Window.GetX () + Window.GetWidth () / 2;
+center_y = Window.GetY () + Window.GetHeight () / 2;
+
+logo.image = Image ("otter.png");
+logo.sprite = Sprite (logo.image);
+logo.sprite.SetPosition (center_x - logo.image.GetWidth () / 2, center_y - logo.image.GetHeight () / 2, 10);
+
+message_sprite = Sprite ();
+prompt_sprite = Sprite ();
+bullet_sprite = Sprite ();
+
+# Draw one centred line of text at a distance below the logo.
+fun show_text (sprite, text, offset) {
+    image = Image.Text (text, 0.957, 0.937, 0.894);
+    sprite.SetImage (image);
+    sprite.SetPosition (center_x - image.GetWidth () / 2, center_y + offset, 20);
+    sprite.SetOpacity (1);
+}
+
+fun message_callback (text) {
+    show_text (message_sprite, text, 210);
+}
+
+# Disk encryption password.
+fun password_callback (prompt, bullets) {
+    dots = "";
+    for (i = 0; i < bullets; i++)
+        dots += "* ";
+    show_text (prompt_sprite, prompt, 120);
+    show_text (bullet_sprite, dots, 155);
+}
+
+fun normal_callback () {
+    prompt_sprite.SetOpacity (0);
+    bullet_sprite.SetOpacity (0);
+}
+
+Plymouth.SetMessageFunction (message_callback);
+Plymouth.SetDisplayPasswordFunction (password_callback);
+Plymouth.SetDisplayNormalFunction (normal_callback);

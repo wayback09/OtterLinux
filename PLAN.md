@@ -205,8 +205,8 @@ disk name to be shown and confirmed.
 
 ## 6. Desktop defaults
 
-- **Panel:** top, 36 px, Whisker menu on the left, workspaces in the middle,
-  clock and tray on the right.
+- **Panel:** top, 36 px, Whisker menu on the left, then workspaces and window
+  buttons, with the tray and clock on the right.
 - **Dock:** optional, off by default. One command in Settings to enable.
 - **Desktop icons:** off by default.
 - **Window buttons:** close/maximize/minimize on the right; layout is a setting.
