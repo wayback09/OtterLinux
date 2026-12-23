@@ -240,6 +240,7 @@ def run_gtk_wizard() -> int:
     assistant = Gtk.Assistant()
     assistant.set_title("Welcome to Otter Linux")
     assistant.set_default_size(560, 400)
+    assistant.set_position(Gtk.WindowPosition.CENTER)
 
     def make_page(title: str, subtitle: str) -> Gtk.Box:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
