@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs inside the live-build chroot after packages are installed.
-set -e
+set -ex  # print each command, so a failed build shows where it stopped
 
 # Stop the build now if the Otter tools are missing or broken.
 for tool in otter den current paw riffle; do
@@ -24,11 +24,15 @@ replace_file /etc/xdg/xfce4/panel/default.xml /usr/share/otter/xfce4-panel-defau
 
 # System name. VERSION_CODENAME stays "trixie" because Debian tools, including
 # automatic security updates, use it to pick the right packages.
-replace_file /usr/lib/os-release /usr/share/otter/os-release
+# It belongs to an essential package, so copy it instead of moving it away.
+cp -p /usr/lib/os-release /usr/lib/os-release.distrib
+dpkg-divert --quiet --local --no-rename --divert /usr/lib/os-release.distrib --add /usr/lib/os-release
+ln -sfr /usr/share/otter/os-release /usr/lib/os-release
 grep -q "Otter Linux" /etc/os-release
 
 # Boot splash. live-build rebuilds the initramfs after the hooks run.
-plymouth-set-default-theme otter
+test -f /usr/share/plymouth/themes/otter/otter.plymouth
+printf '[Daemon]\nTheme=otter\n' > /etc/plymouth/plymouthd.conf
 
 # Fonts and icons. Change only these values and keep Xfce's other defaults.
 XSETTINGS=/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
