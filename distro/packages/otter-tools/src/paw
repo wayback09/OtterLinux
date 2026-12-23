@@ -391,6 +391,15 @@ def main(argv: list[str] | None = None) -> int:
     if reset and marker.exists():
         marker.unlink()
 
+    if autostart:
+        # Nobody can answer a text prompt at login, so stay quiet without GTK.
+        if not _can_use_gtk():
+            return otterlib.EXIT_OK
+        run_gtk_wizard()
+        if not marker.exists():
+            write_marker("skipped")  # closed or cancelled: never open twice
+        return otterlib.EXIT_OK
+
     if cli_only or yes or not _can_use_gtk():
         return run_cli_wizard(yes=yes)
     return run_gtk_wizard()

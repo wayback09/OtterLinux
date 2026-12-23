@@ -5,3 +5,4 @@ src/paw usr/bin
 src/riffle usr/bin
 src/otterlib.py usr/lib/otter
 conf/current.conf etc/otter
+conf/otter-paw.desktop etc/xdg/autostart

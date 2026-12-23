@@ -37,6 +37,10 @@ xfce4
 xfce4-terminal
 xfce4-whiskermenu-plugin
 xfce4-screenshooter
+xfce4-notifyd
+xfce4-power-manager
+xfce4-power-manager-plugins
+xfce4-pulseaudio-plugin
 lightdm
 lightdm-gtk-greeter
 lightdm-gtk-greeter-settings
@@ -88,6 +92,7 @@ unattended-upgrades
 
 # --- theming and typography ---------------------------------------------
 fonts-inter
+fonts-dejavu-core
 fonts-noto-core
 papirus-icon-theme
 librsvg2-common

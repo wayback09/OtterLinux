@@ -36,6 +36,30 @@ paw_cli = _load_paw()
 
 
 class TestPawMarkersAndCli(unittest.TestCase):
+    def test_autostart_opens_only_once_when_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}),
+                mock.patch.object(paw_cli, "_can_use_gtk", return_value=True),
+                mock.patch.object(
+                    paw_cli, "run_gtk_wizard", return_value=otterlib.EXIT_CANCELLED
+                ) as wizard,
+            ):
+                self.assertEqual(paw_cli.main(["--autostart"]), 0)
+                self.assertEqual(paw_cli.main(["--autostart"]), 0)
+                wizard.assert_called_once()
+
+    def test_autostart_without_gtk_is_quiet_and_retries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}),
+                mock.patch.object(paw_cli, "_can_use_gtk", return_value=False),
+                mock.patch.object(paw_cli, "run_cli_wizard") as wizard,
+            ):
+                self.assertEqual(paw_cli.main(["--autostart"]), 0)
+                wizard.assert_not_called()
+                self.assertFalse(paw_cli.marker_path().exists())
+
     def test_skip_writes_marker_and_autostart_exits(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with (

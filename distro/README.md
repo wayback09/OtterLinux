@@ -10,7 +10,8 @@ first ISO can be built, booted, and broken in public.
   PipeWire, Flatpak, AppArmor, and the live-boot stack.
 - The five Otter tools (`otter`, `den`, `current`, `paw`, and `riffle`), built
   from `packages/otter-tools/` as a `.deb` and installed in the image.
-- A Riverbend wallpaper, set as the Xfce default by a build-time hook.
+- Riverbend wallpaper, panel layout, fonts, and icons as the Xfce defaults, and
+  `paw` opening once at first login.
 - Build and QEMU helper scripts, and a GitHub Actions workflow that builds the
   ISO and checks that it boots to the desktop.
 
