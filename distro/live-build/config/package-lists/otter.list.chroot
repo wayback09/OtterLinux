@@ -19,6 +19,8 @@ gnupg
 less
 nano
 htop
+plymouth
+plymouth-label
 
 # --- firmware (live images should boot real hardware) --------------------
 firmware-linux-free

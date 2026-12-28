@@ -9,6 +9,7 @@ import io
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -51,6 +52,30 @@ class TestSummaryFormatting(unittest.TestCase):
         self.assertIn("up 3 days, 4 hours", out)
         self.assertIn("1,842 packages · 6 Flatpaks", out)
         self.assertIn("snapshots: 4 · updates: 3 security, 2 feature", out)
+
+    def test_summary_names_otter_and_its_debian_base(self) -> None:
+        out = otter_cli.format_summary(
+            os_name="Otter Linux 1.0-dev (Riverbend)",
+            desktop="Xfce 4.20",
+            kernel="6.12.0-amd64",
+            arch="x86_64",
+            uptime_secs=60,
+            mem=None,
+            pkg_count=500,
+            flatpak_count=None,
+            snapshots=None,
+            updates=None,
+            base_name="Debian 13.8",
+        )
+        self.assertEqual(out.count("Otter Linux"), 1)
+        self.assertIn("Debian 13.8 · 500 packages", out)
+
+    def test_debian_base_reads_version_or_gives_none(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "debian_version"
+            self.assertIsNone(otter_cli._debian_base(path))
+            path.write_text("13.8\n", encoding="utf-8")
+            self.assertEqual(otter_cli._debian_base(path), "Debian 13.8")
 
     def test_format_summary_omits_optional_lines(self) -> None:
         out = otter_cli.format_summary(

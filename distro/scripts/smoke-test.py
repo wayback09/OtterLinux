@@ -31,7 +31,10 @@ TOLERANCE = 24  # allowed difference per colour channel
 MATCH_NEEDED = 0.6  # leaves room for the panel and icons
 INTERVAL = 10  # seconds between screenshots
 SETTLE = 20  # seconds for the panel and welcome window to finish drawing
-MENU_SECONDS = 40  # press Enter during this window to pass the boot menu
+# Press Enter this long to pass the boot menu. Stop before the desktop appears,
+# or the key presses land in the welcome window. UEFI takes longer to start.
+MENU_SECONDS_BIOS = 15
+MENU_SECONDS_UEFI = 40
 
 
 class Qmp:
@@ -131,11 +134,12 @@ def boot_and_watch(args: argparse.Namespace) -> bool:
         proc = subprocess.Popen(qemu_command(args.iso, qmp_path, args.uefi, args.memory))
         try:
             qmp = Qmp(qmp_path, proc)
+            menu_seconds = MENU_SECONDS_UEFI if args.uefi else MENU_SECONDS_BIOS
             start = time.monotonic()
             next_shot = INTERVAL
             while (elapsed := time.monotonic() - start) < args.timeout:
                 time.sleep(2)
-                if elapsed < MENU_SECONDS:
+                if elapsed < menu_seconds:
                     qmp.press("ret")
                 if elapsed < next_shot:
                     continue

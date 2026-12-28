@@ -1,0 +1,12 @@
+PRETTY_NAME="Otter Linux 1.0-dev (Riverbend)"
+NAME="Otter Linux"
+VERSION_ID="1.0"
+VERSION="1.0-dev (Riverbend)"
+VERSION_CODENAME=trixie
+DEBIAN_CODENAME=trixie
+ID=otter
+ID_LIKE=debian
+LOGO=otter
+HOME_URL="https://wayback09.github.io/OtterLinux/"
+SUPPORT_URL="https://github.com/wayback09/OtterLinux/issues"
+BUG_REPORT_URL="https://github.com/wayback09/OtterLinux/issues"
