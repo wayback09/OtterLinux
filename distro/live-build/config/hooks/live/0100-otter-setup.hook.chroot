@@ -46,6 +46,11 @@ set_xsetting IconThemeName Papirus
 set_xsetting FontName "Inter 10.5"
 set_xsetting MonospaceFontName "DejaVu Sans Mono 10"
 
+# The installer needs one of these, and may have no network to fetch it.
+mkdir -p /usr/share/otter/installer
+(cd /usr/share/otter/installer && apt-get download grub-pc grub-efi-amd64)
+ls /usr/share/otter/installer/grub-pc_*.deb /usr/share/otter/installer/grub-efi-amd64_*.deb
+
 # Services that should be on in the live image / installed system.
 for svc in lightdm NetworkManager bluetooth cups apparmor; do
 	systemctl enable "$svc" 2>/dev/null || true

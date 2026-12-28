@@ -29,6 +29,7 @@
     <property name="plugin-1" type="string" value="whiskermenu">
       <property name="button-icon" type="string" value="/usr/share/pixmaps/otter.svg"/>
       <property name="favorites" type="array">
+        <value type="string" value="otter-install.desktop"/>
         <value type="string" value="firefox-esr.desktop"/>
         <value type="string" value="thunar.desktop"/>
         <value type="string" value="xfce4-terminal.desktop"/>

@@ -1,0 +1,16 @@
+Source: calamares-settings-otter
+Section: admin
+Priority: optional
+Maintainer: Otter Linux <wayback09@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://github.com/wayback09/OtterLinux
+Rules-Requires-Root: no
+
+Package: calamares-settings-otter
+Architecture: all
+Depends: ${misc:Depends}, calamares, rsync, squashfs-tools, sudo, x11-xserver-utils
+Conflicts: calamares-settings-debian
+Description: installer settings and branding for Otter Linux
+ Configures the Calamares installer for the Otter Linux live image. It is
+ removed from the system at the end of an installation.

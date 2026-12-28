@@ -49,6 +49,19 @@ class TestPawMarkersAndCli(unittest.TestCase):
                 self.assertEqual(paw_cli.main(["--autostart"]), 0)
                 wizard.assert_called_once()
 
+    def test_autostart_offers_install_in_live_session(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}),
+                mock.patch.object(paw_cli, "LIVE_MEDIUM_PATH", Path(tmp)),
+                mock.patch.object(paw_cli, "_can_use_gtk", return_value=True),
+                mock.patch.object(paw_cli, "run_live_welcome", return_value=0) as live,
+                mock.patch.object(paw_cli, "run_gtk_wizard") as wizard,
+            ):
+                self.assertEqual(paw_cli.main(["--autostart"]), 0)
+                live.assert_called_once()
+                wizard.assert_not_called()
+
     def test_autostart_without_gtk_is_quiet_and_retries(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with (
