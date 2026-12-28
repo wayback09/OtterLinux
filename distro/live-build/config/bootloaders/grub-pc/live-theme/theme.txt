@@ -4,6 +4,11 @@ title-font: "Unifont Regular 16"
 title-text: ""
 message-font: "Unifont Regular 16"
 terminal-font: "Unifont Regular 16"
+# Keep the text panel below the otter and its title.
+terminal-left: "10%"
+terminal-top: "38%"
+terminal-width: "80%"
+terminal-height: "62%-70"
 
 #help bar at the bottom
 + label {

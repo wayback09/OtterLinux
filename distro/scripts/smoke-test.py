@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Boot an Otter ISO headlessly and check that the desktop appears.
 
-Takes screenshots while the ISO boots and compares them with the Riverbend
-wallpaper. Passing means the bootloader, kernel, login, and Xfce session all
-worked. It then runs `otter` in a terminal and photographs the result for a
-person to check. Screenshots are kept either way.
+Waits for the boot menu, presses Enter, and compares screenshots with the
+Riverbend wallpaper. Passing means the bootloader, kernel, login, and Xfce
+session all worked. It then photographs `otter` in a terminal, optional idle
+memory use, and the login screen for a person to check. Screenshots are kept
+either way.
 
 Needs: qemu-system-x86 librsvg2-bin imagemagick, and ovmf for --uefi.
 """
@@ -31,10 +32,11 @@ TOLERANCE = 24  # allowed difference per colour channel
 MATCH_NEEDED = 0.6  # leaves room for the panel and icons
 INTERVAL = 10  # seconds between screenshots
 SETTLE = 20  # seconds for the panel and welcome window to finish drawing
-# Press Enter this long to pass the boot menu. Stop before the desktop appears,
-# or the key presses land in the welcome window. UEFI takes longer to start.
-MENU_SECONDS_BIOS = 15
-MENU_SECONDS_UEFI = 40
+MENU_TIMEOUT = 90  # seconds for the boot menu to appear
+MENU_COLOUR = (10, 64, 61)  # top left corner of our boot menu background
+SHIFTED = {"|": "backslash"}
+KEYS = {" ": "spc", "-": "minus", "=": "equal", ",": "comma", ";": "semicolon"}
+MEMORY_COMMAND = "clear; free -m; ps -eo rss,comm --sort=-rss | head -18"
 
 
 class Qmp:
@@ -70,7 +72,16 @@ class Qmp:
 
     def press(self, *keys: str) -> None:
         self.call("send-key", keys=[{"type": "qcode", "data": key} for key in keys])
-        time.sleep(0.3)
+        time.sleep(0.2)
+
+    def run_in_terminal(self, command: str) -> None:
+        """Type a command and press Enter. Assumes a US keyboard layout."""
+        for char in command:
+            if char in SHIFTED:
+                self.press("shift", SHIFTED[char])
+            else:
+                self.press(KEYS.get(char, char))
+        self.press("ret")
 
 
 def magick(*args: str, stdin: bytes | None = None) -> bytes:
@@ -127,41 +138,84 @@ def qemu_command(iso: Path, qmp_path: Path, uefi: bool, memory: int) -> list[str
     return cmd
 
 
+def is_boot_menu(shot: Path) -> bool:
+    corner = magick(
+        str(shot), "-crop", "8x8+0+0", "+repage", "-resize", "1x1!", "-depth", "8", "rgb:-"
+    )
+    return all(abs(got - want) <= TOLERANCE for got, want in zip(corner, MENU_COLOUR))
+
+
 def boot_and_watch(args: argparse.Namespace) -> bool:
     args.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         qmp_path = Path(tmp) / "qmp.sock"
+        raw = Path(tmp) / "shot.ppm"
         proc = subprocess.Popen(qemu_command(args.iso, qmp_path, args.uefi, args.memory))
         try:
             qmp = Qmp(qmp_path, proc)
-            menu_seconds = MENU_SECONDS_UEFI if args.uefi else MENU_SECONDS_BIOS
+
+            def look() -> None:
+                qmp.call("screendump", filename=str(raw))
+
+            def save(name: str) -> None:
+                look()
+                magick(str(raw), str(args.out / f"{name}.png"))
+
             start = time.monotonic()
-            next_shot = INTERVAL
-            while (elapsed := time.monotonic() - start) < args.timeout:
+            while True:
                 time.sleep(2)
-                if elapsed < menu_seconds:
-                    qmp.press("ret")
+                look()
+                if is_boot_menu(raw):
+                    break
+                if time.monotonic() - start > MENU_TIMEOUT:
+                    save("no-menu")
+                    print("the Otter boot menu never appeared", file=sys.stderr)
+                    return False
+            print(f"boot menu after {time.monotonic() - start:.0f}s", flush=True)
+            time.sleep(3)  # let it finish drawing
+            save("menu")
+
+            # The menu has no countdown, so it only changes when Enter arrives.
+            menu = raw.read_bytes()
+            for _ in range(5):
+                qmp.press("ret")
+                time.sleep(2)
+                look()
+                if raw.read_bytes() != menu:
+                    break
+
+            start = time.monotonic()
+            next_shot = 0
+            while (elapsed := time.monotonic() - start) < args.timeout:
                 if elapsed < next_shot:
+                    time.sleep(1)
                     continue
                 next_shot += INTERVAL
-                raw = Path(tmp) / "shot.ppm"
-                qmp.call("screendump", filename=str(raw))
-                magick(str(raw), str(args.out / f"boot-{int(elapsed):03d}s.png"))
+                save(f"boot-{int(elapsed):03d}s")
                 match = match_fraction(raw)
                 print(f"{elapsed:4.0f}s  wallpaper match {match:.0%}", flush=True)
                 if match >= MATCH_NEEDED:
-                    time.sleep(SETTLE)
-                    qmp.call("screendump", filename=str(raw))
-                    magick(str(raw), str(args.out / "desktop.png"))
-                    qmp.press("ctrl", "alt", "t")
-                    time.sleep(INTERVAL)
-                    for key in (*"otter", "ret"):
-                        qmp.press(key)
-                    time.sleep(INTERVAL)
-                    qmp.call("screendump", filename=str(raw))
-                    magick(str(raw), str(args.out / "terminal.png"))
-                    return True
-            return False
+                    break
+            else:
+                return False
+
+            time.sleep(SETTLE)
+            save("desktop")
+            qmp.press("ctrl", "alt", "t")
+            time.sleep(INTERVAL)
+            qmp.run_in_terminal("otter")
+            time.sleep(INTERVAL)
+            save("terminal")
+            if args.idle:
+                qmp.run_in_terminal("pkill paw")
+                time.sleep(args.idle)
+                qmp.run_in_terminal(MEMORY_COMMAND)
+                time.sleep(3)
+                save("memory")
+            qmp.run_in_terminal("dm-tool switch-to-greeter")
+            time.sleep(INTERVAL)
+            save("login")
+            return True
         finally:
             proc.terminate()
             try:
@@ -176,7 +230,10 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=Path("screenshots"))
     parser.add_argument("--uefi", action="store_true", help="boot with UEFI instead of BIOS")
     parser.add_argument("--memory", type=int, default=2048, help="VM memory in MiB")
-    parser.add_argument("--timeout", type=int, default=300, help="seconds to wait")
+    parser.add_argument("--timeout", type=int, default=300, help="seconds to wait for the desktop")
+    parser.add_argument(
+        "--idle", type=int, default=0, help="also record memory use after this many idle seconds"
+    )
     args = parser.parse_args()
     if not args.iso.is_file():
         parser.error(f"no such ISO: {args.iso}")
@@ -184,7 +241,7 @@ def main() -> int:
     if boot_and_watch(args):
         print("PASS: the Riverbend desktop appeared")
         return 0
-    print(f"FAIL: no Riverbend desktop within {args.timeout}s; see {args.out}", file=sys.stderr)
+    print(f"FAIL: no Riverbend desktop; see {args.out}", file=sys.stderr)
     return 1
 
 

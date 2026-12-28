@@ -94,7 +94,7 @@ jobs:
         run: |
           (cd distro/build && sha256sum -c ./*.sha256)
           sudo ./distro/scripts/smoke-test.py distro/build/*.iso \
-            --out screenshots ${{ matrix.firmware == 'uefi' && '--uefi' || '' }}
+            --out screenshots ${{ matrix.firmware == 'uefi' && '--uefi' || '--idle 300' }}
 
       - name: Upload screenshots
         if: always()
