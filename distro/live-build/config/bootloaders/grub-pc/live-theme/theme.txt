@@ -4,11 +4,12 @@ title-font: "Unifont Regular 16"
 title-text: ""
 message-font: "Unifont Regular 16"
 terminal-font: "Unifont Regular 16"
-# Keep the text panel below the otter and its title.
-terminal-left: "10%"
-terminal-top: "38%"
-terminal-width: "80%"
-terminal-height: "62%-70"
+# Keep the text panel below the otter and its title. GRUB needs room for 80x24
+# characters (646x390) and moves the panel to the middle if it gets less.
+terminal-left: "50%-330"
+terminal-top: "100%-392"
+terminal-width: "660"
+terminal-height: "392"
 
 #help bar at the bottom
 + label {

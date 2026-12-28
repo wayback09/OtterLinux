@@ -18,6 +18,7 @@ OVMF_PATHS = ("/usr/share/ovmf/OVMF.fd", "/usr/share/qemu/OVMF.fd")
 GRID = "160x100"  # both images are shrunk to this before comparing
 TOLERANCE = 24  # allowed difference per colour channel
 MATCH_NEEDED = 0.6  # leaves room for the panel and icons
+MOON_RED = 180  # nothing else in the wallpaper is this bright
 MENU_COLOUR = (10, 64, 61)  # top left corner of our boot menu background
 SHIFTED = {"|": "backslash", "&": "7", ">": "dot"}
 KEYS = {
@@ -112,12 +113,17 @@ def match_fraction(shot: Path) -> float:
     got = magick(str(shot), "-resize", f"{GRID}!", "-depth", "8", "rgb:-")
     if len(want) != len(got):
         raise RuntimeError("screenshot and wallpaper sizes differ")
-    total = len(want) // 3
-    same = sum(
+    same = [
         all(abs(want[i + c] - got[i + c]) <= TOLERANCE for c in range(3))
         for i in range(0, len(want), 3)
-    )
-    return same / total
+    ]
+    # The boot screens are dark teal too, but only the wallpaper has a moon.
+    # Its lower half may be behind a window, so look at the upper half.
+    moon = [n for n in range(len(same)) if want[n * 3] > MOON_RED]
+    moon = moon[: len(moon) // 2]
+    if sum(same[n] for n in moon) < 0.8 * len(moon):
+        return 0.0
+    return sum(same) / len(same)
 
 
 def qemu_command(
