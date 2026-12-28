@@ -94,7 +94,7 @@ jobs:
         run: |
           (cd distro/build && sha256sum -c ./*.sha256)
           sudo ./distro/scripts/smoke-test.py distro/build/*.iso \
-            --out screenshots ${{ matrix.firmware == 'uefi' && '--uefi' || '' }}
+            --out screenshots ${{ matrix.firmware == 'uefi' && '--uefi' || '--idle 300' }}
 
       - name: Upload screenshots
         if: always()
@@ -102,4 +102,44 @@ jobs:
         with:
           name: screenshots-${{ matrix.firmware }}
           path: screenshots/
+          retention-days: 5
+
+  install:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+
+      - name: Download the ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: otter-iso
+          path: distro/build
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 qemu-utils ovmf librsvg2-bin imagemagick
+
+      - name: Install to a virtual disk and boot it (${{ matrix.firmware }})
+        run: |
+          sudo ./distro/scripts/install-test.py distro/build/*.iso \
+            --out install-screenshots ${{ matrix.firmware == 'uefi' && '--uefi' || '' }}
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-screenshots-${{ matrix.firmware }}
+          path: install-screenshots/
           retention-days: 5

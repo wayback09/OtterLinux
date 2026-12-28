@@ -1,0 +1,6 @@
+config/settings.conf etc/calamares
+config/modules etc/calamares
+config/branding etc/calamares
+config/otter-install.desktop usr/share/applications
+bin/otter-install usr/bin
+helpers/bootloader usr/lib/otter-installer

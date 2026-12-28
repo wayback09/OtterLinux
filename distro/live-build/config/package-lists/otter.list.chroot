@@ -105,9 +105,21 @@ python3-gi
 gir1.2-gtk-3.0
 xfconf
 
-# --- installer (wire the Calamares config before enabling) ---------------
-# calamares
-# calamares-settings-debian
+# --- installer (removed from the system once it is installed) ------------
+calamares
+calamares-settings-otter
+
+# --- boot loader for installed systems -----------------------------------
+# grub-pc and grub-efi-amd64 cannot be installed together, so the setup hook
+# puts copies of both on the image and the installer picks one.
+grub-common
+grub2-common
+grub-pc-bin
+grub-efi-amd64-bin
+efibootmgr
+os-prober
+cryptsetup
+cryptsetup-initramfs
 
 # --- snapshot boot entries (not in Debian 13; vendor from upstream) ------
 # grub-btrfs

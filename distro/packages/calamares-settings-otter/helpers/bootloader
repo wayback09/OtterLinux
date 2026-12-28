@@ -1,0 +1,23 @@
+#!/bin/sh
+# Runs inside the newly installed system. Installs the GRUB package that suits
+# this machine's firmware from copies on the live image, so no network is needed.
+set -eu
+
+DEBS=/usr/share/otter/installer
+export DEBIAN_FRONTEND=noninteractive
+
+if [ -d /sys/firmware/efi ]; then
+	dpkg -i "$DEBS"/grub-efi-amd64_*.deb
+	exit 0
+fi
+
+# Tell grub-pc which disk to use, now and on every later upgrade: the one that
+# holds /boot, or / when there is no separate /boot.
+SOURCE="$(findmnt -nro SOURCE --target /boot | sed 's/\[.*//')"
+DISK="$(lsblk -nrspo NAME,TYPE "$SOURCE" | awk '$2 == "disk" { print $1; exit }')"
+if [ -z "$DISK" ]; then
+	echo "could not find the disk that holds /boot ($SOURCE)" >&2
+	exit 1
+fi
+echo "grub-pc grub-pc/install_devices multiselect $DISK" | debconf-set-selections
+dpkg -i "$DEBS"/grub-pc_*.deb

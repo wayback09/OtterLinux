@@ -18,6 +18,7 @@ import otterlib  # noqa: E402
 
 FLATHUB_REPO_URL = "https://flathub.org/repo/flathub.flatpakrepo"
 OTTER_ICON_PATH = Path("/usr/share/pixmaps/otter.svg")
+LIVE_MEDIUM_PATH = Path("/run/live/medium")
 
 OPTIONAL_APPS: tuple[tuple[str, str, str], ...] = (
     ("keepassxc", "KeePassXC", "Offline password manager for your secrets"),
@@ -349,6 +350,40 @@ def run_gtk_wizard() -> int:
     return otterlib.EXIT_CANCELLED if cancelled["value"] else otterlib.EXIT_OK
 
 
+def _is_live_session() -> bool:
+    return LIVE_MEDIUM_PATH.is_dir()
+
+
+def run_live_welcome() -> int:
+    """Offer to try or install Otter when running from a USB stick or disc."""
+    import gi  # type: ignore[import-not-found]
+
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk  # type: ignore[import-not-found]
+
+    dialog = Gtk.MessageDialog(
+        message_type=Gtk.MessageType.OTHER,
+        text="Welcome to Otter Linux",
+        secondary_text=(
+            "You are running Otter from a USB stick or disc. Look around as long as you like: "
+            "nothing on this computer changes until you install.\n\n"
+            "You can install later from the menu."
+        ),
+    )
+    dialog.set_title("Welcome to Otter Linux")
+    dialog.set_position(Gtk.WindowPosition.CENTER)
+    dialog.add_button("Try Otter", Gtk.ResponseType.CLOSE)
+    dialog.add_button("Install Otter…", Gtk.ResponseType.OK)
+    dialog.set_default_response(Gtk.ResponseType.CLOSE)
+    answer = dialog.run()
+    dialog.destroy()
+    while Gtk.events_pending():
+        Gtk.main_iteration()
+    if answer == Gtk.ResponseType.OK:
+        otterlib.run(["otter-install"], check=False)
+    return otterlib.EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     skip = False
@@ -396,6 +431,8 @@ def main(argv: list[str] | None = None) -> int:
         # Nobody can answer a text prompt at login, so stay quiet without GTK.
         if not _can_use_gtk():
             return otterlib.EXIT_OK
+        if _is_live_session():
+            return run_live_welcome()
         run_gtk_wizard()
         if not marker.exists():
             write_marker("skipped")  # closed or cancelled: never open twice

@@ -1,0 +1,34 @@
+---
+componentName: otter
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+windowExpanding: normal
+windowSize: 860px,600px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+
+strings:
+    productName:         "Otter Linux"
+    shortProductName:    "Otter"
+    version:             "1.0-dev"
+    shortVersion:        "1.0"
+    versionedName:       "Otter Linux 1.0-dev"
+    shortVersionedName:  "Otter 1.0"
+    bootloaderEntryName: "Otter"
+    productUrl:          "https://wayback09.github.io/OtterLinux/"
+    supportUrl:          "https://github.com/wayback09/OtterLinux/issues"
+
+images:
+    productLogo: "logo.png"
+    productIcon: "logo.png"
+
+# One still picture while files are copied: no carousel.
+slideshow: [ "installing.png" ]
+slideshowAPI: 1
+
+style:
+    SidebarBackground:        "#0a403d"
+    SidebarText:              "#f4efe4"
+    SidebarTextCurrent:       "#0a403d"
+    SidebarBackgroundCurrent: "#8fe3c9"

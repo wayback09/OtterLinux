@@ -1,0 +1,19 @@
+#!/bin/sh
+# Start the installer from the live session.
+set -eu
+
+if [ ! -d /run/live/medium ]; then
+	echo "otter-install: this only works in the Otter live session." >&2
+	exit 4
+fi
+
+# The live system's own fstab confuses the partitioner, so hide it meanwhile.
+if [ -e /etc/fstab ]; then
+	sudo mv /etc/fstab /etc/fstab.live
+	trap 'sudo mv /etc/fstab.live /etc/fstab' EXIT
+fi
+
+# Let the installer, which runs as root, open its window on this desktop.
+xhost +si:localuser:root >/dev/null
+sudo -E calamares "$@"
+xhost -si:localuser:root >/dev/null

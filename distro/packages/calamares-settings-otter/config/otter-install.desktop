@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install Otter Linux
+Comment=Install Otter Linux on this computer
+Exec=otter-install
+Icon=otter
+Categories=System;
+Keywords=install;installer;setup;disk;
+StartupNotify=true
+StartupWMClass=calamares

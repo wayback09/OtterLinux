@@ -1,0 +1,12 @@
+label live-@FLAVOUR@
+	menu label ^Start Otter Linux
+	menu default
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@
+
+label live-@FLAVOUR@-safe
+	menu label Start with ^safe graphics
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ nomodeset

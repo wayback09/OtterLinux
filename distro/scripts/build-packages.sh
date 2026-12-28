@@ -3,7 +3,7 @@
 set -eu
 
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-SRC="$HERE/../packages/otter-tools"
+SRC="$HERE/../packages"
 DEST="$HERE/../live-build/config/packages.chroot"
 
 if ! command -v dpkg-buildpackage >/dev/null 2>&1; then
@@ -14,12 +14,13 @@ fi
 # Build in a temporary copy so the source tree stays clean.
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-cp -R "$SRC" "$WORK/otter-tools"
-
-echo "==> building otter-tools"
-(cd "$WORK/otter-tools" && dpkg-buildpackage -b -us -uc)
-
 mkdir -p "$DEST"
-rm -f "$DEST"/otter-tools_*.deb
-cp "$WORK"/otter-tools_*.deb "$DEST/"
+
+for NAME in otter-tools calamares-settings-otter; do
+	echo "==> building $NAME"
+	cp -R "$SRC/$NAME" "$WORK/$NAME"
+	(cd "$WORK/$NAME" && dpkg-buildpackage -b -us -uc)
+	rm -f "$DEST/$NAME"_*.deb
+	cp "$WORK/$NAME"_*.deb "$DEST/"
+done
 ls -l "$DEST"
