@@ -22,8 +22,9 @@ import vm
 DISK_SIZE = "20G"
 PASSWORD = "riverbend"
 # Where things are on the 1280x800 screen. Check the pictures if a step fails.
-ERASE_DISK = (495, 330)
-IDLE_SECONDS = 60  # no disk writes for this long means the installer is done
+ERASE_DISK = (338, 215)
+INSTALLER_WINDOW = "1020x630+140+130"
+IDLE_SECONDS = 120  # no disk writes for this long means the installer is done
 CHECKS = "clear; findmnt -t btrfs,ext4,vfat; lsblk; otter; cat /etc/crypttab"
 
 
@@ -35,13 +36,38 @@ class Machine:
         self.raw = tmp / "shot.ppm"
         qmp_path = tmp / ("live.sock" if iso else "installed.sock")
         self.proc = subprocess.Popen(
-            vm.qemu_command(qmp_path, args.uefi, args.memory, iso=iso, disk=disk)
+            [
+                *vm.qemu_command(qmp_path, args.uefi, args.memory, iso=iso, disk=disk),
+                "-serial", f"file:{args.out / 'installer.log'}" if iso else "null",
+            ]
         )
         self.qmp = vm.Qmp(qmp_path, self.proc)
 
     def save(self, name: str) -> None:
         self.qmp.call("screendump", filename=str(self.raw))
         vm.magick(str(self.raw), str(self.out / f"{name}.png"))
+
+    def window(self) -> bytes:
+        self.qmp.call("screendump", filename=str(self.raw))
+        return vm.magick(str(self.raw), "-crop", INSTALLER_WINDOW, "-depth", "8", "rgb:-")
+
+    def next_page(self, key: str = "n") -> bool:
+        """Press the Next (or Install) button and check that something happened."""
+        before = self.window()
+        self.qmp.press("alt", key)
+        time.sleep(8)
+        if self.window() != before:
+            return True
+        self.save("stuck")
+        print("the installer did not move to the next page", file=sys.stderr)
+        return False
+
+    def save_installer_log(self) -> None:
+        """Copy the installer's log out through the serial port."""
+        self.qmp.press("ctrl", "alt", "t")
+        time.sleep(8)
+        self.qmp.run_in_terminal("sudo cp .cache/calamares/session.log /dev/ttyS0")
+        time.sleep(15)
 
     def bytes_written(self) -> int:
         return sum(dev["stats"]["wr_bytes"] for dev in self.qmp.call("query-blockstats"))
@@ -78,16 +104,16 @@ def install(machine: Machine) -> bool:
     time.sleep(30)
     for page in ("welcome", "locale", "keyboard"):
         save(f"2-{page}")
-        qmp.press("alt", "n")
-        time.sleep(8)
+        if not machine.next_page():
+            return False
     save("2-partition")
     qmp.click(*ERASE_DISK)
     time.sleep(5)
     save("2-partition-erase")
     before = machine.bytes_written()
 
-    qmp.press("alt", "n")
-    time.sleep(5)
+    if not machine.next_page():
+        return False
     save("2-users")
     qmp.type("Rill")
     qmp.press("tab")
@@ -98,19 +124,22 @@ def install(machine: Machine) -> bool:
     qmp.type(PASSWORD)
     time.sleep(2)
     save("2-users-filled")
-    qmp.press("alt", "n")
-    time.sleep(5)
+    if not machine.next_page():
+        return False
     save("2-summary")
     if machine.bytes_written() != before:
         print("the disk was written to before the user confirmed", file=sys.stderr)
         return False
-    qmp.press("alt", "i")
-    time.sleep(3)
-    save("2-confirm")
-    qmp.press("alt", "i")
-    if not machine.wait_until_idle(2400):
+    if not machine.next_page("i"):
         return False
+    save("2-confirm")
+    if not machine.next_page("i"):
+        return False
+    finished = machine.wait_until_idle(2400)
     save("4-finished")
+    machine.save_installer_log()
+    if not finished:
+        return False
     if machine.bytes_written() < 1 << 30:
         print("less than 1 GiB was written, so nothing was installed", file=sys.stderr)
         return False
